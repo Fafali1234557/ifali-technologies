@@ -65,6 +65,12 @@ model School {
   studentGuardians StudentGuardian[]
   enrollments      StudentClassEnrollment[]
 
+  feeCategories     FeeCategory[]
+  feeStructures     FeeStructure[]
+  feeStructureItems FeeStructureItem[]
+  invoices          StudentInvoice[]
+  invoiceItems      InvoiceItem[]
+
   @@map("schools")
 }
 
@@ -131,6 +137,9 @@ model User {
   memberships     SchoolMembership[]
   invitationsSent Invitation[]       @relation("InvitedBy")
   studentsCreated Student[]          @relation("StudentCreatedBy")
+
+  invoicesCreated StudentInvoice[] @relation("InvoiceCreatedBy")
+  invoicesVoided  StudentInvoice[] @relation("InvoiceVoidedBy")
 
   @@map("users")
 }
@@ -253,6 +262,8 @@ model AcademicYear {
   classes     SchoolClass[]
   enrollments StudentClassEnrollment[]
 
+  feeStructures FeeStructure[]
+
   @@unique([schoolId, name])
   @@unique([schoolId, id])
   @@index([schoolId, startDate])
@@ -279,9 +290,14 @@ model AcademicTerm {
   school       School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   academicYear AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id], onDelete: Restrict)
 
+  feeStructures FeeStructure[]
+  invoices      StudentInvoice[]
+
   @@unique([schoolId, academicYearId, sequence])
   @@unique([schoolId, academicYearId, name])
   @@unique([schoolId, id])
+  /// Lets a fee structure's foreign key prove its term is in the structure's year.
+  @@unique([schoolId, academicYearId, id])
   @@map("academic_terms")
 }
 
@@ -345,6 +361,8 @@ model SchoolClass {
   academicYear AcademicYear             @relation(fields: [schoolId, academicYearId], references: [schoolId, id], onDelete: Restrict)
   teachers     ClassTeacher[]
   enrollments  StudentClassEnrollment[]
+
+  feeStructures FeeStructure[]
 
   @@unique([schoolId, academicYearId, name])
   @@unique([schoolId, id])
@@ -440,6 +458,8 @@ model Student {
   guardians   StudentGuardian[]
   enrollments StudentClassEnrollment[]
 
+  invoices StudentInvoice[]
+
   @@unique([schoolId, admissionNumber])
   @@unique([schoolId, id])
   @@index([schoolId, admissionStatus, lastName, firstName])
@@ -522,4 +542,158 @@ model StudentClassEnrollment {
   @@index([schoolId, classId, status])
   @@index([schoolId, studentId])
   @@map("student_class_enrollments")
+}
+
+enum FeeStructureStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+/// ISSUED: owed. PARTIALLY_PAID / PAID: set by payments (Phase 8). VOID: cancelled, kept with a reason.
+enum InvoiceStatus {
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
+enum InvoiceItemKind {
+  CHARGE
+  DISCOUNT
+}
+
+/// A kind of fee, e.g. "Tuition", "PTA dues", "Feeding". Archived, never deleted.
+model FeeCategory {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  schoolId    String    @db.Uuid
+  name        String
+  description String?
+  archivedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school         School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  structureItems FeeStructureItem[]
+  invoiceItems   InvoiceItem[]
+
+  @@unique([schoolId, name])
+  @@unique([schoolId, id])
+  @@map("fee_categories")
+}
+
+/// A priced package, e.g. "Basic 4 – Term 1 fees". Belongs to a year; optionally to one term and one class.
+/// Invoices COPY its items, so later edits never change an invoice already issued.
+model FeeStructure {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  schoolId       String             @db.Uuid
+  academicYearId String             @db.Uuid
+  academicTermId String?            @db.Uuid
+  classId        String?            @db.Uuid
+  name           String
+  status         FeeStructureStatus @default(DRAFT)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear       @relation(fields: [schoolId, academicYearId], references: [schoolId, id], onDelete: Restrict)
+  /// The term must be in the structure's year.
+  academicTerm AcademicTerm?      @relation(fields: [schoolId, academicYearId, academicTermId], references: [schoolId, academicYearId, id], onDelete: Restrict)
+  /// The class must be in the structure's year.
+  class        SchoolClass?       @relation(fields: [schoolId, academicYearId, classId], references: [schoolId, academicYearId, id], onDelete: Restrict)
+  items        FeeStructureItem[]
+  invoices     StudentInvoice[]
+
+  @@unique([schoolId, academicYearId, name])
+  @@unique([schoolId, id])
+  @@map("fee_structures")
+}
+
+/// One line of a fee structure. Amounts are whole pesewas (GHS 150.00 = 15000).
+model FeeStructureItem {
+  id             String @id @default(uuid(7)) @db.Uuid
+  schoolId       String @db.Uuid
+  feeStructureId String @db.Uuid
+  feeCategoryId  String @db.Uuid
+  description    String
+  amount         Int
+  sortOrder      Int    @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  feeStructure FeeStructure @relation(fields: [schoolId, feeStructureId], references: [schoolId, id], onDelete: Restrict)
+  feeCategory  FeeCategory  @relation(fields: [schoolId, feeCategoryId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, feeStructureId])
+  @@map("fee_structure_items")
+}
+
+/// A bill to one student. Never deleted and never edited after issue: mistakes are VOIDed
+/// (with a reason) and a new invoice is issued. Amounts are whole pesewas.
+model StudentInvoice {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  schoolId       String        @db.Uuid
+  /// e.g. INV-2026-000123, unique within the school.
+  invoiceNumber  String
+  studentId      String        @db.Uuid
+  feeStructureId String?       @db.Uuid
+  academicTermId String?       @db.Uuid
+  title          String
+  currency       String        @default("GHS")
+  issueDate      DateTime      @db.Date
+  dueDate        DateTime      @db.Date
+  subtotal       Int
+  discountTotal  Int           @default(0)
+  total          Int
+  /// Kept up to date by payments (Phase 8), inside the payment's transaction.
+  amountPaid     Int           @default(0)
+  status         InvoiceStatus @default(ISSUED)
+  voidedAt       DateTime?
+  voidReason     String?
+  voidedById     String?       @db.Uuid
+  createdById    String        @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School        @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  student      Student       @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: Restrict)
+  feeStructure FeeStructure? @relation(fields: [schoolId, feeStructureId], references: [schoolId, id], onDelete: Restrict)
+  academicTerm AcademicTerm? @relation(fields: [schoolId, academicTermId], references: [schoolId, id], onDelete: Restrict)
+  createdBy    User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy     User?         @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  items        InvoiceItem[]
+
+  @@unique([schoolId, invoiceNumber])
+  @@unique([schoolId, id])
+  @@index([schoolId, studentId])
+  @@index([schoolId, status, issueDate])
+  @@map("student_invoices")
+}
+
+/// One line of an invoice. The amount is always positive; `kind` says whether it adds or subtracts.
+model InvoiceItem {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  schoolId      String          @db.Uuid
+  invoiceId     String          @db.Uuid
+  feeCategoryId String?         @db.Uuid
+  description   String
+  kind          InvoiceItemKind
+  amount        Int
+  sortOrder     Int             @default(0)
+
+  createdAt DateTime @default(now())
+
+  school      School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  invoice     StudentInvoice @relation(fields: [schoolId, invoiceId], references: [schoolId, id], onDelete: Restrict)
+  feeCategory FeeCategory?   @relation(fields: [schoolId, feeCategoryId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, invoiceId])
+  @@map("invoice_items")
 }

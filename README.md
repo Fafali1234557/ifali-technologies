@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 6 (admissions and students) complete. See
+**Current stage:** Phase 7 (fees and invoices) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -124,6 +124,25 @@ are archived, never deleted. Each class page lists its current students (the ros
 - Only the details a school needs are collected (no medical notes or photos yet). This follows the
   principles of Ghana's Data Protection Act, 2012 (Act 843). It is **not** a claim of legal
   compliance, which needs a proper review.
+
+## Fees and invoices
+
+- **Fee structures** lists what each class pays. First add **fee categories** (Tuition, PTA dues,
+  Feeding…). Then create a fee structure for a year, and optionally a term and a class, with its
+  list of fees. It starts as a **draft**; press **Activate** when the amounts are right.
+- Once an invoice is issued from a fee structure, its fees are **locked** (so every invoice matches
+  it). To change fees for next time, use **Duplicate** and edit the copy.
+- Accountants issue invoices: **Invoice a class** (on an active fee structure) bills every current
+  student in a class at once, skipping anyone who already has that invoice, so it is safe to run
+  again. **Invoices → New invoice** bills one student, with extra charges and an optional discount
+  (a fixed amount or a percentage, with a reason).
+- Invoice numbers are automatic and never reused: `INV-<year>-000001`, counting up per school and year.
+- Invoices can't be edited or deleted. An unpaid invoice issued by mistake is **voided** with a
+  reason; it stays on record, marked VOID. The database itself enforces this.
+- Money is stored as whole pesewas (no rounding errors). Percentage discounts round down.
+- Each invoice has a printable page (**Print**). A student's page shows their invoices and balance.
+- School admins can see fees and invoices; issuing and voiding invoices needs the **Accountant** role.
+- Recording payments and receipts comes in Phase 8.
 
 ## Uploaded files
 

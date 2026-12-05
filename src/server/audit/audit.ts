@@ -49,7 +49,18 @@ export type AuditAction =
   | "guardian.linked"
   | "guardian.updated"
   | "guardian.link_updated"
-  | "guardian.unlinked";
+  | "guardian.unlinked"
+  | "fee.category.created"
+  | "fee.category.updated"
+  | "fee.category.archived"
+  | "fee.category.restored"
+  | "fee.structure.created"
+  | "fee.structure.updated"
+  | "fee.structure.status_changed"
+  | "fee.structure.duplicated"
+  | "invoice.issued"
+  | "invoice.class_issued"
+  | "invoice.voided";
 
 export type AuditEntry = {
   action: AuditAction;

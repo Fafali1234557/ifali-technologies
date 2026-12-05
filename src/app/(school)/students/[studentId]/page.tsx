@@ -1,18 +1,23 @@
-import { ArrowLeft, History, School, Users } from "lucide-react";
+import { ArrowLeft, History, Plus, Receipt, School, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GuardedPage } from "@/components/layout/guarded-page";
 import { Badge } from "@/components/ui/badge";
+import { buttonClasses } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
+import { InvoiceTable } from "@/features/invoices/components/invoice-table";
 import { AddGuardianButton, GuardianRowActions } from "@/features/students/components/guardian-actions";
 import { EditStudentButton, PlaceStudentButton, StatusActions } from "@/features/students/components/student-actions";
 import { ADMISSION_STATUS_LABELS, ADMISSION_STATUS_TONES, ENROLLMENT_STATUS_LABELS, GENDER_LABELS } from "@/features/students/labels";
 import { formatCalendarDate } from "@/lib/dates";
+import { formatMoney } from "@/lib/money";
+import { loadStudentAccount } from "@/server/data/fees";
 import { loadDateFormat, loadStudentDetail } from "@/server/data/students";
 import { NotFoundError } from "@/server/errors";
+import { can } from "@/server/permissions/guard";
 import type { TenantContext } from "@/server/tenant/resolve";
 
 export const metadata: Metadata = { title: "Student" };
@@ -40,7 +45,8 @@ async function StudentDetail({ ctx, studentId }: { ctx: TenantContext; studentId
     throw error;
   }
   const { student: s, classes } = data;
-  const dateFormat = await loadDateFormat(ctx);
+  const [dateFormat, account] = await Promise.all([loadDateFormat(ctx), loadStudentAccount(ctx, s.id)]);
+  const canInvoice = can(ctx, "invoices.manage") && s.status === "ADMITTED";
   const fmt = (iso: string) => formatCalendarDate(iso, dateFormat);
 
   return (
@@ -224,6 +230,31 @@ async function StudentDetail({ ctx, studentId }: { ctx: TenantContext; studentId
           </Table>
         </div>
       </Card>
+
+      {account && (
+        <Card>
+          <CardHeader
+            title={
+              <span className="flex items-center gap-2">
+                <Receipt aria-hidden className="size-4 text-brand-500" /> Fees
+              </span>
+            }
+            description={
+              account.invoices.length === 0
+                ? "No invoices yet."
+                : `Billed ${formatMoney(account.billed, account.currency)} · Paid ${formatMoney(account.paid, account.currency)} · Balance ${formatMoney(account.balance, account.currency)}`
+            }
+            actions={
+              canInvoice ? (
+                <Link href={`/invoices/new?student=${s.id}`} className={buttonClasses({ variant: "secondary", size: "sm" })}>
+                  <Plus aria-hidden className="size-4" /> New invoice
+                </Link>
+              ) : undefined
+            }
+          />
+          {account.invoices.length > 0 && <InvoiceTable invoices={account.invoices} dateFormat={dateFormat} showStudent={false} />}
+        </Card>
+      )}
     </div>
   );
 }

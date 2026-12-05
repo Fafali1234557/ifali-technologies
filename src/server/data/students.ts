@@ -1,6 +1,7 @@
 import "server-only";
 import type { AdmissionStatus } from "@/generated/prisma/enums";
 import { db } from "@/server/db";
+import { todayIn } from "@/server/services/sequences";
 import { can } from "@/server/permissions/guard";
 import { getStudent, listClassRoster, listPlacementClasses, listStudents } from "@/server/services/students";
 import type { TenantContext } from "@/server/tenant/resolve";
@@ -31,7 +32,7 @@ export function loadClassRoster(ctx: TenantContext, classId: string) {
 /** Today's date (YYYY-MM-DD) in the school's time zone, for date box defaults. */
 export async function loadSchoolToday(ctx: TenantContext): Promise<string> {
   const school = await db.school.findUniqueOrThrow({ where: { id: ctx.schoolId }, select: { timeZone: true } });
-  return new Intl.DateTimeFormat("en-CA", { timeZone: school.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return todayIn(school.timeZone);
 }
 
 /** The school's date format, for showing dates. */

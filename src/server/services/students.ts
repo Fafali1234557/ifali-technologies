@@ -19,6 +19,7 @@ import { scopedDb } from "@/server/tenant/scoped-db";
 import { fromDbDate, toDbDate } from "./academic-calendar";
 import { guardDbRules, type DbRule } from "./db-errors";
 import { parseIdOrNotFound } from "./ids";
+import { nextSequenceValue, todayIn } from "./sequences";
 import { fail, fromZodError, ok, type ActionResult } from "./result";
 
 /**
@@ -73,19 +74,12 @@ async function guarded<T>(work: () => Promise<ActionResult<T>>): Promise<ActionR
 /** Today's calendar date in the school's time zone, as YYYY-MM-DD. */
 async function schoolToday(tx: Tx, schoolId: string): Promise<string> {
   const school = await tx.school.findUniqueOrThrow({ where: { id: schoolId }, select: { timeZone: true } });
-  return new Intl.DateTimeFormat("en-CA", { timeZone: school.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return todayIn(school.timeZone);
 }
 
-/** The next admission number for this school and year. Safe under concurrency (the upsert locks the row). */
+/** The next admission number for this school and year (see sequences.ts). */
 async function nextAdmissionNumber(tx: Tx, schoolId: string, year: number): Promise<string> {
-  const kind = `ADMISSION:${year}`;
-  const rows = await tx.$queryRaw<{ value: number }[]>`
-    INSERT INTO "school_sequences" ("schoolId", "kind", "nextValue") VALUES (${schoolId}::uuid, ${kind}, 2)
-    ON CONFLICT ("schoolId", "kind") DO UPDATE SET "nextValue" = "school_sequences"."nextValue" + 1
-    RETURNING "nextValue" - 1 AS value`;
-  const value = Number(rows[0]?.value);
-  if (!Number.isInteger(value) || value < 1) throw new Error("admission sequence returned no value");
-  return formatAdmissionNumber(year, value);
+  return formatAdmissionNumber(year, await nextSequenceValue(tx, schoolId, `ADMISSION:${year}`));
 }
 
 /** Who may see which students. Throws ForbiddenError if the role may see none. */
