@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 4 (users, invitations and password reset) complete. See
+**Current stage:** Phase 5 (classes and teacher assignment) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -103,6 +103,13 @@ The person gets an email with a one-time link (valid 7 days) to create their acc
 - **Development:** with no `RESEND_API_KEY`, emails are not sent. They are printed in the terminal
   running `npm run dev`: copy the link from there to test.
 - **Real email:** set `RESEND_API_KEY` and `EMAIL_FROM` in `.env` (see `docs/adr/0005-email.md`).
+
+## Classes
+
+Admins add classes from **Classes**. Each class belongs to one academic year (so add the year in
+**Academic calendar** first), and can have a level, section and capacity. Admins assign teachers and
+pick one class teacher (form master). Teachers see only the classes they are assigned to. Classes
+are archived, never deleted. The student list (roster) of each class arrives with admissions in Phase 6.
 
 ## Uploaded files
 

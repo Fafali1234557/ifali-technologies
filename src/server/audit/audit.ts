@@ -34,7 +34,14 @@ export type AuditAction =
   | "membership.reactivated"
   | "auth.password.reset_requested"
   | "auth.password.reset"
-  | "email.send_failed";
+  | "email.send_failed"
+  | "class.created"
+  | "class.updated"
+  | "class.archived"
+  | "class.restored"
+  | "class.teacher.assigned"
+  | "class.teacher.removed"
+  | "class.teacher.class_teacher_changed";
 
 export type AuditEntry = {
   action: AuditAction;

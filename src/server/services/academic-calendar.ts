@@ -1,11 +1,12 @@
 import "server-only";
-import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import type { PrismaClient } from "@/generated/prisma/client";
 import { academicTermSchema, academicYearSchema } from "@/features/settings/schemas";
 import { writeAudit } from "@/server/audit/audit";
 import { NotFoundError } from "@/server/errors";
 import { requirePermission } from "@/server/permissions/guard";
 import type { TenantContext } from "@/server/tenant/resolve";
 import { scopedDb } from "@/server/tenant/scoped-db";
+import { guardDbRules, type DbRule } from "./db-errors";
 import { parseIdOrNotFound } from "./ids";
 import { fail, fromZodError, ok, type ActionResult } from "./result";
 
@@ -83,14 +84,7 @@ export async function getCurrentPeriod(db: PrismaClient, schoolId: string): Prom
 
 // ── Error translation ───────────────────────────────────────────
 
-/** Collects the database's own error text, wherever Prisma put it. */
-function dbErrorText(error: Prisma.PrismaClientKnownRequestError): string {
-  const cause = (error.meta as { driverAdapterError?: { cause?: { originalMessage?: string } } } | undefined)
-    ?.driverAdapterError?.cause;
-  return `${error.message} ${cause?.originalMessage ?? ""}`;
-}
-
-const DB_RULES: { match: string; message: string; field?: string }[] = [
+const DB_RULES: DbRule[] = [
   { match: "academic_years_schoolId_name_key", message: "Another academic year already has this name.", field: "name" },
   { match: "academic_terms_schoolId_academicYearId_name_key", message: "Another term in this year already has this name.", field: "name" },
   { match: "academic_terms_schoolId_academicYearId_sequence_key", message: "Another term in this year already has this position.", field: "sequence" },
@@ -103,26 +97,7 @@ const DB_RULES: { match: string; message: string; field?: string }[] = [
   { match: "one_current_per_school", message: "Someone else changed the current period at the same time. Please try again." },
 ];
 
-/** Returns a friendly result for a rule the database refused, or rethrows anything unexpected. */
-function translateDbError(error: unknown): ActionResult<never> {
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2025") throw new NotFoundError();
-    if (error.code === "P2003") return fail("This is still in use, so it cannot be deleted.");
-    const text = dbErrorText(error);
-    const rule = DB_RULES.find((r) => text.includes(r.match));
-    if (rule) return fail(rule.message, rule.field ? { [rule.field]: rule.message } : undefined);
-  }
-  throw error;
-}
-
-async function guarded<T>(work: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
-  try {
-    return await work();
-  } catch (error) {
-    return translateDbError(error);
-  }
-}
-
+const guarded = <T,>(work: () => Promise<ActionResult<T>>) => guardDbRules(work, DB_RULES);
 
 // ── Years ───────────────────────────────────────────────────────
 

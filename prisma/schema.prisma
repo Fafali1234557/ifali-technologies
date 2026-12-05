@@ -57,6 +57,8 @@ model School {
   academicYears AcademicYear[]
   academicTerms AcademicTerm[]
   invitations   Invitation[]
+  classes       SchoolClass[]
+  classTeachers ClassTeacher[]
 
   @@map("schools")
 }
@@ -88,6 +90,8 @@ model SchoolMembership {
 
   school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  classAssignments ClassTeacher[]
 
   @@unique([schoolId, userId, role])
   @@unique([schoolId, id])
@@ -237,8 +241,9 @@ model AcademicYear {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  school School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  terms  AcademicTerm[]
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  terms   AcademicTerm[]
+  classes SchoolClass[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, id])
@@ -307,4 +312,55 @@ model Invitation {
   @@unique([schoolId, id])
   @@index([schoolId, status, createdAt])
   @@map("invitations")
+}
+
+/// A class in ONE academic year, e.g. "Basic 4 Gold" in 2026/2027.
+/// Classes are archived, never deleted, so history (and later, enrollments and fees) stays intact.
+model SchoolClass {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  schoolId       String    @db.Uuid
+  academicYearId String    @db.Uuid
+  /// School-defined, e.g. "Basic 4 Gold", "JHS 2A".
+  name           String
+  /// Optional grouping, e.g. "Basic 4", "JHS 2".
+  level          String?
+  /// Optional stream or section, e.g. "Gold", "A".
+  section        String?
+  /// Maximum number of students, if the school sets one.
+  capacity       Int?
+  archivedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear   @relation(fields: [schoolId, academicYearId], references: [schoolId, id], onDelete: Restrict)
+  teachers     ClassTeacher[]
+
+  @@unique([schoolId, academicYearId, name])
+  @@unique([schoolId, id])
+  @@index([schoolId, academicYearId])
+  @@map("school_classes")
+}
+
+/// A teacher assigned to a class. At most one per class is the class teacher (form master).
+model ClassTeacher {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  schoolId       String  @db.Uuid
+  classId        String  @db.Uuid
+  /// The teacher's membership in this school. The database checks it has the TEACHER role.
+  membershipId   String  @db.Uuid
+  isClassTeacher Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school     School           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class      SchoolClass      @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: Restrict)
+  membership SchoolMembership @relation(fields: [schoolId, membershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, classId, membershipId])
+  @@unique([schoolId, id])
+  @@index([schoolId, membershipId])
+  @@map("class_teachers")
 }
