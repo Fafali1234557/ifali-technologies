@@ -1,3 +1,5 @@
+import { CalendarDays } from "lucide-react";
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { SchoolBrand } from "@/components/layout/school-brand";
@@ -49,9 +51,10 @@ async function DesktopSidebar() {
   const shell = await getShellData();
   return (
     <>
-      {shell.schoolColor && <SchoolColor color={shell.schoolColor} />}
+      <SchoolColors primary={shell.schoolColor} accent={shell.schoolAccentColor} />
+      <div className="h-1 bg-school-accent" aria-hidden />
       <div className="border-b border-slate-100 px-5 py-4">
-        <SchoolBrand name={shell.schoolName} />
+        <SchoolBrand name={shell.schoolName} logoUrl={shell.logoUrl} />
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-5">
         <SidebarNav sections={shell.navigation} />
@@ -67,8 +70,19 @@ async function Topbar() {
   const shell = await getShellData();
   return (
     <>
-      <MobileNav sections={shell.navigation} schoolName={shell.schoolName} />
+      <MobileNav sections={shell.navigation} schoolName={shell.schoolName} logoUrl={shell.logoUrl} />
       <p className="truncate font-semibold text-slate-900 lg:hidden">{shell.schoolName}</p>
+      {shell.period?.yearName && (
+        <Link
+          href="/academic-calendar"
+          className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:flex"
+        >
+          <CalendarDays aria-hidden className="size-3.5 text-school" />
+          <span className="sr-only">Current period: </span>
+          {shell.period.yearName}
+          {shell.period.termName && <span className="text-slate-500">· {shell.period.termName}</span>}
+        </Link>
+      )}
       <div className="ml-auto">
         <UserMenu
           // A different person or role gets a brand-new menu, never the previous one's state.
@@ -83,9 +97,11 @@ async function Topbar() {
   );
 }
 
-/** Applies the school's brand colour. The value is validated as #RRGGBB before it gets here. */
-function SchoolColor({ color }: { color: string }) {
-  return <style>{`:root{--school-primary:${color}}`}</style>;
+/** Applies the school's brand colours. Values are validated as #RRGGBB before they get here. */
+function SchoolColors({ primary, accent }: { primary: string | null; accent: string | null }) {
+  const rules = [primary && `--school-primary:${primary}`, accent && `--school-secondary:${accent}`].filter(Boolean);
+  if (rules.length === 0) return null;
+  return <style>{`:root{${rules.join(";")}}`}</style>;
 }
 
 function SidebarSkeleton() {

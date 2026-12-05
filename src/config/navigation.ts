@@ -19,6 +19,7 @@ export type NavIcon =
   | "users"
   | "settings"
   | "children"
+  | "calendar"
   | "ui-kit";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
@@ -45,6 +46,7 @@ const NAVIGATION: NavSectionDef[] = [
       { href: "/students", label: "Students", icon: "students", anyOf: ["students.view", "students.view.assigned"] },
       { href: "/admissions", label: "Admissions", icon: "admissions", anyOf: ["students.manage"] },
       { href: "/classes", label: "Classes", icon: "classes", anyOf: ["classes.view", "classes.view.assigned"] },
+      { href: "/academic-calendar", label: "Academic calendar", icon: "calendar", anyOf: ["academic.view", "academic.manage"] },
     ],
   },
   {

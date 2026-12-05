@@ -1,4 +1,4 @@
-import type { PrismaClient, Prisma } from "@/generated/prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * Names of audited events. Keep this list explicit so audit entries are consistent
@@ -10,7 +10,21 @@ export type AuditAction =
   | "auth.sign_out"
   | "tenant.membership.selected"
   | "tenant.access.denied"
-  | "access.denied.page";
+  | "access.denied.page"
+  | "access.denied.action"
+  | "school.profile.updated"
+  | "school.branding.updated"
+  | "school.logo.updated"
+  | "school.logo.removed"
+  | "school.preferences.updated"
+  | "academic.year.created"
+  | "academic.year.updated"
+  | "academic.year.deleted"
+  | "academic.year.set_current"
+  | "academic.term.created"
+  | "academic.term.updated"
+  | "academic.term.deleted"
+  | "academic.term.set_current";
 
 export type AuditEntry = {
   action: AuditAction;
@@ -24,7 +38,10 @@ export type AuditEntry = {
   userAgent?: string | null;
 };
 
-type AuditWriter = Pick<PrismaClient, "auditLog"> | Prisma.TransactionClient;
+/** Anything that can create an audit row: the client, a transaction, or a school-scoped client. */
+type AuditWriter = {
+  auditLog: { create(args: { data: Prisma.AuditLogUncheckedCreateInput }): PromiseLike<unknown> };
+};
 
 /**
  * Appends an entry to the audit log. The database refuses edits and deletes of

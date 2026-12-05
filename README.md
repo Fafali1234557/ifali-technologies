@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 2 (app shell and design system) complete. See
+**Current stage:** Phase 3 (school settings, branding and academic calendar) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -91,6 +91,15 @@ docs/              Plan and architecture decisions
 - Every signed-in page wraps its content in `<GuardedPage page="/address">`. It shows a loading
   placeholder, checks permissions on the server, and shows "no access" (and records it) if needed.
   A test fails if a page forgets it.
+- Business rules live in `src/server/services` (they check permissions, validate, save and audit).
+  Server actions in `src/server/actions` are thin wrappers run through `runAction`, which takes the
+  school from the session and never shows internal errors to the browser.
+
+## Uploaded files
+
+School logos are saved in the git-ignored `storage/` folder during development. They are checked,
+re-encoded and served only to signed-in members of the same school (`/api/files/logo`).
+Production needs object storage (Cloudflare R2) first: see `docs/adr/0004-file-storage.md`.
 
 ## Security rules for contributors
 

@@ -26,10 +26,12 @@
  */
 :root {
   --school-primary: #1f6bff;
+  --school-secondary: var(--school-primary);
 }
 
 @theme inline {
   --color-school: var(--school-primary);
+  --color-school-accent: var(--school-secondary);
 }
 
 html {

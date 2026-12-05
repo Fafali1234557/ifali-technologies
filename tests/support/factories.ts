@@ -66,3 +66,26 @@ export async function createSchoolWithStaff(db: PrismaClient) {
   ) as Record<SchoolRole, { user: Awaited<ReturnType<typeof createUser>>; membership: Awaited<ReturnType<typeof createMembership>> }>;
   return { school, members };
 }
+
+/** The server-side context for one member of a school made by createSchoolWithStaff. */
+export function contextFor(
+  staff: Awaited<ReturnType<typeof createSchoolWithStaff>>,
+  role: SchoolRole,
+  schoolOverrides: Partial<{ primaryColor: string | null; secondaryColor: string | null; logoFileKey: string | null }> = {},
+) {
+  const m = staff.members[role];
+  return {
+    userId: m.user.id,
+    membershipId: m.membership.id,
+    schoolId: staff.school.id,
+    role,
+    school: {
+      id: staff.school.id,
+      name: staff.school.name,
+      primaryColor: null,
+      secondaryColor: null,
+      logoFileKey: null,
+      ...schoolOverrides,
+    },
+  };
+}

@@ -8,3 +8,4 @@ changes, add a new record that replaces the old one instead of rewriting history
 | [0001](0001-multi-tenancy.md) | Multi-tenancy: shared database, isolated by `schoolId`, five layers of protection | Accepted |
 | [0002](0002-authentication.md) | Authentication with Better Auth, database sessions, invite-only accounts | Accepted |
 | [0003](0003-money.md) | Money stored as integer pesewas; financial records are never deleted | Accepted |
+| [0004](0004-file-storage.md) | Files kept outside the database behind a storage interface; private, checked and re-encoded | Accepted |

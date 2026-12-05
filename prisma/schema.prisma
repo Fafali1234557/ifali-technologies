@@ -52,8 +52,10 @@ model School {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships SchoolMembership[]
-  auditLogs   AuditLog[]
+  memberships   SchoolMembership[]
+  auditLogs     AuditLog[]
+  academicYears AcademicYear[]
+  academicTerms AcademicTerm[]
 
   @@map("schools")
 }
@@ -215,4 +217,55 @@ model AuditLog {
   @@index([schoolId, createdAt])
   @@index([actorUserId, createdAt])
   @@map("audit_logs")
+}
+
+// ─────────────────────────── Academic calendar ───────────────────────────
+
+/// A school year, e.g. "2026/2027". Each school defines its own years and dates.
+/// At most one year per school is current (enforced by a partial unique index
+/// in the migration). Years of one school may not overlap (enforced in the service).
+model AcademicYear {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @db.Uuid
+  name      String
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  isCurrent Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  terms  AcademicTerm[]
+
+  @@unique([schoolId, name])
+  @@unique([schoolId, id])
+  @@index([schoolId, startDate])
+  @@map("academic_years")
+}
+
+/// A term or semester inside an academic year. Any number per year (not fixed at three).
+/// The composite foreign key (schoolId, academicYearId) means a term can only belong
+/// to a year of the SAME school: the database rejects cross-school links.
+model AcademicTerm {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  schoolId       String   @db.Uuid
+  academicYearId String   @db.Uuid
+  name           String
+  /// Order within the year: 1, 2, 3...
+  sequence       Int
+  startDate      DateTime @db.Date
+  endDate        DateTime @db.Date
+  isCurrent      Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, academicYearId, sequence])
+  @@unique([schoolId, academicYearId, name])
+  @@unique([schoolId, id])
+  @@map("academic_terms")
 }

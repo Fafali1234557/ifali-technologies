@@ -7,7 +7,15 @@ import { SchoolBrand } from "./school-brand";
 import { SidebarNav } from "./sidebar-nav";
 
 /** Menu button + slide-in drawer for phones and tablets (hidden on large screens). */
-export function MobileNav({ sections, schoolName }: { sections: NavSection[]; schoolName: string }) {
+export function MobileNav({
+  sections,
+  schoolName,
+  logoUrl,
+}: {
+  sections: NavSection[];
+  schoolName: string;
+  logoUrl: string | null;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const close = () => ref.current?.close();
 
@@ -31,7 +39,7 @@ export function MobileNav({ sections, schoolName }: { sections: NavSection[]; sc
       >
         <div className="flex h-full flex-col">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-4">
-            <SchoolBrand name={schoolName} />
+            <SchoolBrand name={schoolName} logoUrl={logoUrl} />
             <button
               type="button"
               onClick={close}

@@ -9,6 +9,8 @@ import { TenantScopeError } from "@/server/errors";
 export const TENANT_MODELS: ReadonlySet<Prisma.ModelName> = new Set<Prisma.ModelName>([
   "SchoolMembership",
   "AuditLog",
+  "AcademicYear",
+  "AcademicTerm",
 ]);
 
 /** Operations that take a `where` filter. */

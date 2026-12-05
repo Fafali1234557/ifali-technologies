@@ -2,6 +2,7 @@ import {
   BarChart3,
   Baby,
   Blocks,
+  CalendarDays,
   ClipboardList,
   CreditCard,
   FileText,
@@ -27,6 +28,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   users: Users,
   settings: Settings,
   children: Baby,
+  calendar: CalendarDays,
   "ui-kit": Blocks,
 };
 
