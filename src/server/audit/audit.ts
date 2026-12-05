@@ -9,7 +9,8 @@ export type AuditAction =
   | "auth.sign_in.failed"
   | "auth.sign_out"
   | "tenant.membership.selected"
-  | "tenant.access.denied";
+  | "tenant.access.denied"
+  | "access.denied.page";
 
 export type AuditEntry = {
   action: AuditAction;

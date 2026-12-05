@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 1 (foundation) complete. See
+**Current stage:** Phase 2 (app shell and design system) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -83,10 +83,19 @@ tests/             Automated tests (unit + integration against the test database
 docs/              Plan and architecture decisions
 ```
 
+## Building screens
+
+- Shared components live in `src/components/ui` (buttons, fields, tables, dialogs, toasts...).
+  In development, sign in and open **UI kit** in the menu (http://localhost:3000/ui-kit) to see them all.
+- The menu is defined once in `src/config/navigation.ts`, with the permissions each item needs.
+- Every signed-in page wraps its content in `<GuardedPage page="/address">`. It shows a loading
+  placeholder, checks permissions on the server, and shows "no access" (and records it) if needed.
+  A test fails if a page forgets it.
+
 ## Security rules for contributors
 
 - Never commit `.env`. It is already in `.gitignore`.
 - Pages and components must not import `@/server/db`. Lint enforces this.
-- Every server action must call `requireTenantContext()` and `requirePermission()`.
+- Every page uses `<GuardedPage>`; every server action calls `requireTenantContext()` and `requirePermission()`.
 - New school-owned tables need `schoolId` and must be added to `TENANT_MODELS`.
 - Financial records are never deleted (see docs/adr/0003-money.md).

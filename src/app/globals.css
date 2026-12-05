@@ -19,6 +19,19 @@
   --font-display: var(--font-sora), var(--font-inter), ui-sans-serif, sans-serif;
 }
 
+/*
+ * Each school's own brand colour. The default is IFALI blue; the signed-in school's
+ * colour (validated #RRGGBB from the database) overrides it at runtime. Used for
+ * accents only (logo tile, active menu marker) so text contrast never depends on it.
+ */
+:root {
+  --school-primary: #1f6bff;
+}
+
+@theme inline {
+  --color-school: var(--school-primary);
+}
+
 html {
   color-scheme: light;
 }

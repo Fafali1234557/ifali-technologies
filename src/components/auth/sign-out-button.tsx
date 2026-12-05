@@ -12,7 +12,11 @@ export function SignOutButton() {
 
   async function signOut() {
     setPending(true);
-    await authClient.signOut();
+    try {
+      await authClient.signOut();
+    } finally {
+      setPending(false);
+    }
     router.replace("/sign-in");
     router.refresh();
   }
