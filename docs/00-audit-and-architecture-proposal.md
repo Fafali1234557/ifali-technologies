@@ -1,6 +1,6 @@
 # IFALI SMS: Project audit and architecture proposal
 
-Status: **DRAFT, waiting for founder approval**
+Status: **APPROVED** by the founder on 5 December 2026 (decisions D1–D5 as recommended)
 Date: 5 December 2026
 Author: Claude Code (engineering), for IFALI Technologies
 

@@ -1,0 +1,26 @@
+# Local development database for IFALI SMS.
+# Runs PostgreSQL 17 inside Docker. Port 5433 on your computer -> 5432 in the container,
+# so it never clashes with a PostgreSQL you might install directly on Windows later.
+# The password comes from the POSTGRES_PASSWORD value in your local .env file (never committed).
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: ifali-sms-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ifali
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ifali_sms_dev
+    ports:
+      - "127.0.0.1:5433:5432" # only reachable from this computer
+    volumes:
+      - ifali-sms-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ifali -d ifali_sms_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  ifali-sms-pgdata:

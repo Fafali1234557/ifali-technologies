@@ -1,0 +1,218 @@
+// IFALI SMS database schema.
+//
+// Phase 1 contains only the foundation tables: schools (tenants), users,
+// sign-in tables managed by Better Auth, school memberships and the audit log.
+// Each later module adds its own tables through its own migration.
+//
+// Conventions (see docs/adr/0001-multi-tenancy.md and docs/adr/0003-money.md):
+// - IDs are UUID v7: hard to guess and sortable by creation time.
+// - Every school-owned table has `schoolId` and @@unique([schoolId, id]) so child
+//   tables can use composite foreign keys that make cross-school links impossible.
+// - Table names are snake_case plurals (@@map) so raw SQL stays readable.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────── Tenancy ───────────────────────────
+
+enum SchoolStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+/// A school is a tenant. Almost all data in the system belongs to exactly one school.
+model School {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  name      String
+  /// Short unique code used internally, e.g. "bright-future-academy". Not used for authorization.
+  slug      String       @unique
+  status    SchoolStatus @default(ACTIVE)
+
+  // Identity and branding (edited in Phase 3)
+  logoFileKey    String?
+  primaryColor   String?
+  secondaryColor String?
+  address        String?
+  phone          String?
+  email          String?
+  description    String?
+
+  // Preferences
+  currency   String @default("GHS")
+  timeZone   String @default("Africa/Accra")
+  dateFormat String @default("dd/MM/yyyy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships SchoolMembership[]
+  auditLogs   AuditLog[]
+
+  @@map("schools")
+}
+
+enum SchoolRole {
+  SCHOOL_ADMIN
+  TEACHER
+  ACCOUNTANT
+  PARENT
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+/// Links a user to a school with one role. A user may hold several memberships
+/// (e.g. a parent with children at two schools, or a teacher who is also a parent).
+model SchoolMembership {
+  id       String           @id @default(uuid(7)) @db.Uuid
+  schoolId String           @db.Uuid
+  userId   String           @db.Uuid
+  role     SchoolRole
+  status   MembershipStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, userId, role])
+  @@unique([schoolId, id])
+  @@index([userId])
+  @@map("school_memberships")
+}
+
+// ─────────────────────────── Identity (Better Auth) ───────────────────────────
+// Better Auth reads and writes User, Session, Account, Verification and RateLimit.
+// Field names here must match what Better Auth expects; see src/server/auth/auth.ts.
+
+enum PlatformRole {
+  /// IFALI staff who manage schools and subscriptions. Has NO default access to school data.
+  PLATFORM_ADMIN
+}
+
+model User {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  name          String
+  /// Always stored in lower case.
+  email         String        @unique
+  emailVerified Boolean       @default(false)
+  image         String?
+  platformRole  PlatformRole?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions    Session[]
+  accounts    Account[]
+  memberships SchoolMembership[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// Random token stored in the browser cookie (signed). Looked up on every request.
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String   @db.Uuid
+  /// The school membership (school + role) the user is currently working as.
+  /// Always re-checked against the user's ACTIVE memberships on every request;
+  /// never trusted on its own.
+  activeMembershipId String? @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Sign-in methods for a user. For email + password, providerId = "credential"
+/// and `password` holds the scrypt hash (never the plain password).
+model Account {
+  id                    String    @id @default(uuid(7)) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+/// One-time tokens (email verification, password reset).
+model Verification {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+/// Request counters for rate limiting sign-in and other sensitive endpoints.
+/// Stored in the database so limits hold across server restarts and multiple servers.
+model RateLimit {
+  id          String @id @default(uuid(7)) @db.Uuid
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limits")
+}
+
+// ─────────────────────────── Audit ───────────────────────────
+
+/// Append-only record of security-relevant and sensitive actions.
+/// Never store passwords, tokens or full personal records in `metadata`.
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  /// Null for events not tied to a school (e.g. a failed sign-in for an unknown email).
+  schoolId    String?  @db.Uuid
+  actorUserId String?  @db.Uuid
+  /// Dotted event name, e.g. "auth.sign_in.succeeded", "payment.recorded".
+  action      String
+  entityType  String?
+  entityId    String?
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}
