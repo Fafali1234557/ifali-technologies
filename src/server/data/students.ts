@@ -1,4 +1,5 @@
 import "server-only";
+import { listParentAccounts } from "@/server/services/parent-portal";
 import type { AdmissionStatus } from "@/generated/prisma/enums";
 import { db } from "@/server/db";
 import { todayIn } from "@/server/services/sequences";
@@ -39,4 +40,9 @@ export async function loadSchoolToday(ctx: TenantContext): Promise<string> {
 export async function loadDateFormat(ctx: TenantContext): Promise<string> {
   const school = await db.school.findUniqueOrThrow({ where: { id: ctx.schoolId }, select: { dateFormat: true } });
   return school.dateFormat;
+}
+
+/** Parent accounts an admin can link to a guardian (empty for anyone else). */
+export function loadParentAccounts(ctx: TenantContext) {
+  return can(ctx, "students.manage") ? listParentAccounts(db, ctx) : Promise.resolve([]);
 }

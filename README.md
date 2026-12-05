@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 8 (payments and receipts) complete. See
+**Current stage:** Phase 9 (dashboards and parent portal) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -162,6 +162,27 @@ are archived, never deleted. Each class page lists its current students (the ros
   equals its (not reversed) payments, and each payment is split over invoices in full.
 - **Payments** shows what was received today, this month or ever. School admins can see payments;
   recording and reversing needs the **Accountant** role.
+
+## Dashboards and parent portal
+
+- The **Dashboard** shows each person what matters to their role, worked out from the school's
+  real records every time the page opens (no stored or made-up figures):
+  - **School admin:** current year and term, a "Needs attention" list (applications waiting,
+    students without a class, classes without a class teacher), student, class and staff counts,
+    and the fee figures.
+  - **Accountant:** money received today and this month, what is still owed and overdue, recent
+    payments, the most overdue invoices, and this month by payment method.
+  - **Teacher:** their own classes and how many students are in each.
+  - **Parent:** their children and the fees still to pay.
+- **Giving a parent access:** first invite the parent at **Users** with the **Parent** role. Then
+  open the child's page and press **Portal** next to the guardian to link that guardian to the
+  parent's account. Press it again to remove access. Every link and unlink is in the audit log.
+- A parent sees **only** the children linked to them: **My children** (class and class teacher)
+  and **My fees** (invoices, receipts, what is owed). Cancelled (void) invoices are hidden, and
+  staff notes about why something was voided or reversed are never shown to parents. Asking for
+  another family's invoice or receipt behaves as if it does not exist.
+- The database refuses to link a guardian to anything other than a parent account, and refuses
+  to change a linked parent's role until they are unlinked.
 
 ## Uploaded files
 

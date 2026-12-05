@@ -321,10 +321,17 @@ export type PaymentDetail = PaymentListItem & {
 
 export async function getPayment(db: PrismaClient, ctx: TenantContext, paymentId: unknown): Promise<PaymentDetail> {
   requireView(ctx);
-  const id = parseIdOrNotFound(paymentId);
+  return readPaymentDetail(db, ctx, { id: parseIdOrNotFound(paymentId) });
+}
+
+/**
+ * Loads one payment of this school matching `where`, or throws NotFoundError.
+ * NO permission check: the caller must check permission and add any row scope.
+ */
+export async function readPaymentDetail(db: PrismaClient, ctx: TenantContext, where: Prisma.PaymentWhereInput): Promise<PaymentDetail> {
   const sdb = scopedDb(db, ctx.schoolId);
   const p = await sdb.payment.findFirst({
-    where: { schoolId: ctx.schoolId, id },
+    where: { ...where, schoolId: ctx.schoolId },
     include: {
       student: {
         select: {

@@ -50,6 +50,8 @@ export type AuditAction =
   | "guardian.updated"
   | "guardian.link_updated"
   | "guardian.unlinked"
+  | "guardian.portal_linked"
+  | "guardian.portal_unlinked"
   | "fee.category.created"
   | "fee.category.updated"
   | "fee.category.archived"

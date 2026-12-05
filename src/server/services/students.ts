@@ -252,6 +252,8 @@ export type GuardianLinkView = {
   isPrimaryContact: boolean;
   isEmergencyContact: boolean;
   hasPortalAccount: boolean;
+  /** The parent account linked to this guardian (only for people who see all students). */
+  portalAccount: { name: string; email: string; active: boolean } | null;
   otherChildren: { id: string; name: string }[];
 };
 
@@ -290,6 +292,7 @@ export async function getStudent(db: PrismaClient, ctx: TenantContext, studentId
         include: {
           guardian: {
             include: {
+              membership: { select: { status: true, user: { select: { name: true, email: true } } } },
               students: {
                 where: { studentId: { not: id } },
                 include: { student: { select: { id: true, firstName: true, middleName: true, lastName: true } } },
@@ -335,6 +338,10 @@ export async function getStudent(db: PrismaClient, ctx: TenantContext, studentId
       isPrimaryContact: l.isPrimaryContact,
       isEmergencyContact: l.isEmergencyContact,
       hasPortalAccount: l.guardian.membershipId !== null,
+      portalAccount:
+        seesAllStudents && l.guardian.membership
+          ? { name: l.guardian.membership.user.name, email: l.guardian.membership.user.email, active: l.guardian.membership.status === "ACTIVE" }
+          : null,
       // Siblings are shown only to people who can see every student (not to a teacher of one child).
       otherChildren: seesAllStudents ? l.guardian.students.map((o) => ({ id: o.student.id, name: fullName(o.student) })) : [],
     })),

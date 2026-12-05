@@ -432,10 +432,18 @@ export type InvoiceDetail = InvoiceListItem & {
 
 export async function getInvoice(db: PrismaClient, ctx: TenantContext, invoiceId: unknown): Promise<InvoiceDetail> {
   requireView(ctx);
-  const id = parseIdOrNotFound(invoiceId);
+  return readInvoiceDetail(db, ctx, { id: parseIdOrNotFound(invoiceId) });
+}
+
+/**
+ * Loads one invoice of this school matching `where`, or throws NotFoundError.
+ * NO permission check: the caller must check permission and add any row scope
+ * (e.g. the parent portal adds "a child linked to this parent").
+ */
+export async function readInvoiceDetail(db: PrismaClient, ctx: TenantContext, where: Prisma.StudentInvoiceWhereInput): Promise<InvoiceDetail> {
   const sdb = scopedDb(db, ctx.schoolId);
   const i = await sdb.studentInvoice.findFirst({
-    where: { schoolId: ctx.schoolId, id },
+    where: { ...where, schoolId: ctx.schoolId },
     include: {
       student: {
         select: {

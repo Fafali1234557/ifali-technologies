@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { runAction } from "@/server/actions/run-action";
 import { db } from "@/server/db";
+import { setGuardianPortalAccess } from "@/server/services/parent-portal";
 import { ok, type ActionResult } from "@/server/services/result";
 import {
   addGuardian,
@@ -65,4 +66,8 @@ export async function removeGuardianLinkAction(linkId: unknown) {
 /** Read-only search used by the "add an existing guardian" box. */
 export async function searchGuardiansAction(q: unknown) {
   return runAction("guardian.search", async (ctx) => ok(await searchGuardians(db, ctx, q)));
+}
+
+export async function setGuardianPortalAccessAction(guardianId: unknown, membershipId: unknown) {
+  return done(await runAction("guardian.portal", (ctx) => setGuardianPortalAccess(db, ctx, guardianId, membershipId)));
 }

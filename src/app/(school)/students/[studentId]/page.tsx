@@ -11,13 +11,14 @@ import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { InvoiceTable } from "@/features/invoices/components/invoice-table";
 import { PaymentTable } from "@/features/payments/components/payment-table";
 import { AddGuardianButton, GuardianRowActions } from "@/features/students/components/guardian-actions";
+import { PortalAccessButton } from "@/features/students/components/portal-access";
 import { EditStudentButton, PlaceStudentButton, StatusActions } from "@/features/students/components/student-actions";
 import { ADMISSION_STATUS_LABELS, ADMISSION_STATUS_TONES, ENROLLMENT_STATUS_LABELS, GENDER_LABELS } from "@/features/students/labels";
 import { formatCalendarDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { loadStudentAccount } from "@/server/data/fees";
 import { loadStudentPayments } from "@/server/data/payments";
-import { loadDateFormat, loadStudentDetail } from "@/server/data/students";
+import { loadDateFormat, loadParentAccounts, loadStudentDetail } from "@/server/data/students";
 import { NotFoundError } from "@/server/errors";
 import { can } from "@/server/permissions/guard";
 import type { TenantContext } from "@/server/tenant/resolve";
@@ -47,7 +48,12 @@ async function StudentDetail({ ctx, studentId }: { ctx: TenantContext; studentId
     throw error;
   }
   const { student: s, classes } = data;
-  const [dateFormat, account, payments] = await Promise.all([loadDateFormat(ctx), loadStudentAccount(ctx, s.id), loadStudentPayments(ctx, s.id)]);
+  const [dateFormat, account, payments, parentAccounts] = await Promise.all([
+    loadDateFormat(ctx),
+    loadStudentAccount(ctx, s.id),
+    loadStudentPayments(ctx, s.id),
+    loadParentAccounts(ctx),
+  ]);
   const canPay = can(ctx, "payments.record") && (account?.balance ?? 0) > 0;
   const canInvoice = can(ctx, "invoices.manage") && s.status === "ADMITTED";
   const fmt = (iso: string) => formatCalendarDate(iso, dateFormat);
@@ -220,11 +226,21 @@ async function StudentDetail({ ctx, studentId }: { ctx: TenantContext; studentId
                     <span className="flex flex-wrap gap-1.5">
                       {g.isPrimaryContact && <Badge tone="brand">Primary</Badge>}
                       {g.isEmergencyContact && <Badge tone="warning">Emergency</Badge>}
+                      {g.portalAccount && <Badge tone="success">Portal access</Badge>}
                     </span>
                   </TD>
                   {s.canManage && (
                     <TD>
-                      <GuardianRowActions guardian={g} canRemove={s.guardians.length > 1} />
+                      <div className="flex justify-end">
+                        <PortalAccessButton
+                          guardianId={g.guardianId}
+                          guardianName={g.fullName}
+                          guardianEmail={g.email}
+                          linked={g.portalAccount}
+                          accounts={parentAccounts}
+                        />
+                        <GuardianRowActions guardian={g} canRemove={s.guardians.length > 1} />
+                      </div>
                     </TD>
                   )}
                 </TR>
