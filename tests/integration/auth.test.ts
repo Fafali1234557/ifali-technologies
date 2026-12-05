@@ -93,6 +93,24 @@ describe("sign-in", () => {
     expect(statuses.slice(5)).toContain(429);
   });
 
+  it("locks one account after 10 wrong passwords, even from different IP addresses", async () => {
+    const victim = await createUser(db);
+    // Every guess comes from a new random IP, so the per-IP limit never triggers.
+    for (let i = 0; i < 10; i++) {
+      expect((await post("/sign-in/email", { email: victim.email, password: `guess-number-${i}` })).status).toBe(401);
+    }
+    const locked = await post("/sign-in/email", { email: victim.email, password: TEST_PASSWORD });
+    expect(locked.status).toBe(429);
+    expect(locked.headers.getSetCookie().some((c) => c.includes("session_token="))).toBe(false);
+    // An email with no account locks the same way, so the lock can't reveal who has an account.
+    const ghost = `ghost-${randomUUID()}@ifali-tests.test`;
+    for (let i = 0; i < 10; i++) await post("/sign-in/email", { email: ghost, password: `guess-number-${i}` });
+    expect((await post("/sign-in/email", { email: ghost, password: "anything-long" })).status).toBe(429);
+    // Other accounts are not affected.
+    const other = await createUser(db);
+    expect((await post("/sign-in/email", { email: other.email, password: TEST_PASSWORD })).status).toBe(200);
+  });
+
   it("signing out revokes the session in the database", async () => {
     const res = await post("/sign-in/email", { email: user.email, password: TEST_PASSWORD });
     const cookie = sessionCookie(res);

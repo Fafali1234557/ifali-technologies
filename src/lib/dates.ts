@@ -21,3 +21,13 @@ export function formatCalendarDate(iso: string, format: string): string {
       return `${dd}/${mm}/${yyyy}`;
   }
 }
+
+/** Formats a moment in time as "<date in the school's format>, HH:mm" in the school's time zone. */
+export function formatInstant(at: Date, timeZone: string, format: string): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  return `${formatCalendarDate(`${parts.year}-${parts.month}-${parts.day}`, format)}, ${parts.hour}:${parts.minute}`;
+}

@@ -34,6 +34,7 @@ export type AuditAction =
   | "membership.reactivated"
   | "auth.password.reset_requested"
   | "auth.password.reset"
+  | "auth.password.reset_throttled"
   | "email.send_failed"
   | "class.created"
   | "class.updated"

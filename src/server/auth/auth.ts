@@ -8,6 +8,7 @@ import { writeAuditSafely } from "@/server/audit/audit";
 import { db } from "@/server/db";
 import { getEmailSender } from "@/server/email/email";
 import { passwordResetEmail } from "@/server/email/templates";
+import { isSignInLocked, LOCKED_REASON, SIGN_IN_LOCK, tooManyResetEmails } from "./throttle";
 
 const env = getServerEnv();
 
@@ -45,6 +46,11 @@ export const auth = betterAuth({
       // Never let a failure here reach the browser: the response must look the same
       // whether or not the email exists, so it cannot be used to discover accounts.
       try {
+        // Stops someone flooding a person's inbox with reset emails from many IP addresses.
+        if (await tooManyResetEmails(db, user.id)) {
+          await writeAuditSafely(db, { action: "auth.password.reset_throttled", actorUserId: user.id, entityType: "User", entityId: user.id });
+          return;
+        }
         await getEmailSender().send(passwordResetEmail({ to: user.email, name: user.name, url }));
         await writeAuditSafely(db, { action: "auth.password.reset_requested", actorUserId: user.id, entityType: "User", entityId: user.id });
       } catch (error) {
@@ -99,6 +105,17 @@ export const auth = betterAuth({
 
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-in/email") {
+        // Per-account lock, on top of the per-IP limit above (see ./throttle.ts).
+        const email = (ctx.body as { email?: unknown } | undefined)?.email;
+        if (typeof email === "string" && (await isSignInLocked(db, email))) {
+          throw new APIError("TOO_MANY_REQUESTS", {
+            message: `Too many sign-in attempts for this account. Wait ${SIGN_IN_LOCK.minutes} minutes, or reset your password.`,
+            code: LOCKED_REASON,
+          });
+        }
+        return;
+      }
       if (ctx.path !== "/sign-out") return;
       // Record sign-out while the session still exists.
       const current = await getSessionFromCtx(ctx);
@@ -128,7 +145,7 @@ export const auth = betterAuth({
             // The attempted email helps investigate password-guessing attacks.
             attemptedEmail:
               typeof body.email === "string" ? body.email.toLowerCase().slice(0, 254) : null,
-            reason: returned.status,
+            reason: returned.body?.code === LOCKED_REASON ? LOCKED_REASON : returned.status,
           },
           ipAddress,
           userAgent,

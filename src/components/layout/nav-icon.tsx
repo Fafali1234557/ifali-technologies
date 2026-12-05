@@ -7,6 +7,7 @@ import {
   CreditCard,
   FileText,
   GraduationCap,
+  History,
   LayoutDashboard,
   Receipt,
   School,
@@ -29,6 +30,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   settings: Settings,
   children: Baby,
   calendar: CalendarDays,
+  audit: History,
   "ui-kit": Blocks,
 };
 

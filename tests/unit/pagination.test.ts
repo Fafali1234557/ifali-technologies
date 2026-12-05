@@ -1,3 +1,4 @@
+import { formatInstant } from "@/lib/dates";
 import { describe, expect, it } from "vitest";
 import { MAX_PAGE_SIZE, parsePageParams, parseSearchQuery, totalPages } from "@/lib/pagination";
 
@@ -38,5 +39,14 @@ describe("totalPages", () => {
   it("is at least 1", () => {
     expect(totalPages(0, 20)).toBe(1);
     expect(totalPages(41, 20)).toBe(3);
+  });
+});
+
+
+describe("formatInstant", () => {
+  it("shows the time in the school's time zone and date format", () => {
+    const at = new Date("2026-12-05T23:30:00Z");
+    expect(formatInstant(at, "Africa/Accra", "dd/MM/yyyy")).toBe("05/12/2026, 23:30");
+    expect(formatInstant(at, "Africa/Lagos", "yyyy-MM-dd")).toBe("2026-12-06, 00:30");
   });
 });

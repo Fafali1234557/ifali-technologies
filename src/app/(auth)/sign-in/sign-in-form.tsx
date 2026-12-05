@@ -11,10 +11,13 @@ import { Input } from "@/components/ui/input";
 import { signInSchema, type SignInInput } from "@/features/auth/schemas";
 import { authClient } from "@/lib/auth-client";
 
-function messageForStatus(status: number | undefined): string {
+function messageForStatus(status: number | undefined, code?: string): string {
   // The same message for "no such account" and "wrong password", so the form
   // cannot be used to discover which emails have accounts.
   if (status === 401 || status === 403) return "Email or password is incorrect.";
+  if (status === 429 && code === "ACCOUNT_LOCKED") {
+    return "Too many sign-in attempts for this account. Wait 15 minutes, or use \"Forgot your password?\" below.";
+  }
   if (status === 429) return "Too many sign-in attempts. Please wait a minute and try again.";
   return "We couldn't sign you in right now. Please try again.";
 }
@@ -33,7 +36,7 @@ export function SignInForm({ next }: { next: string }) {
     setFormError(null);
     const { error } = await authClient.signIn.email(values);
     if (error) {
-      setFormError(messageForStatus(error.status));
+      setFormError(messageForStatus(error.status, error.code));
       return;
     }
     setRedirecting(true);

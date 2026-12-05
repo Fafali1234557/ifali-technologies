@@ -20,6 +20,7 @@ export type NavIcon =
   | "settings"
   | "children"
   | "calendar"
+  | "audit"
   | "ui-kit";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
@@ -70,6 +71,7 @@ const NAVIGATION: NavSectionDef[] = [
     items: [
       { href: "/users", label: "Users & access", icon: "users", anyOf: ["users.manage"] },
       { href: "/settings", label: "School settings", icon: "settings", anyOf: ["school.settings.manage"] },
+      { href: "/audit-log", label: "Audit log", icon: "audit", anyOf: ["audit.view"] },
     ],
   },
 ];

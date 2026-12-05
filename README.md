@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 10 (security hardening) in progress: database Row-Level Security done. See
+**Current stage:** Phase 10 (security hardening) in progress: Row-Level Security, security headers, sign-in limits and the audit log page done. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -183,6 +183,22 @@ are archived, never deleted. Each class page lists its current students (the ros
   another family's invoice or receipt behaves as if it does not exist.
 - The database refuses to link a guardian to anything other than a parent account, and refuses
   to change a linked parent's role until they are unlinked.
+
+## Security protections and the audit log
+
+- **Audit log** (school admins, under Administration): a permanent record of who did what and
+  when: sign-ins to the school, invitations, student, class, fee, invoice and payment changes,
+  and refused access. Filter by kind of event or by person. Nobody can edit or delete it, not
+  even through the database.
+- **Sign-in limits:** 5 attempts a minute from one internet address, and an account is locked for
+  15 minutes after 10 wrong passwords, wherever the attempts come from. "Forgot your password?"
+  still works. One person gets at most 3 reset emails an hour. Invitations are limited per
+  school per hour.
+- **Browser protections:** every page is sent with security headers. They block scripts and
+  connections to other sites, stop other sites showing the app inside a frame, and (in
+  production) always use HTTPS. They are set in `src/config/security-headers.ts`. If you add an
+  outside service the browser must reach (for example a payment page), it has to be allowed
+  there.
 
 ## Uploaded files
 

@@ -33,6 +33,15 @@ afterAll(async () => {
 });
 
 describe("password reset", () => {
+  it("sends at most 3 reset emails per hour to one person, with the same answer each time", async () => {
+    const target = await createUser(db);
+    const answers: number[] = [];
+    for (let i = 0; i < 5; i++) answers.push((await post("/request-password-reset", { email: target.email, redirectTo: "/reset-password" })).status);
+    expect(answers.every((s) => s === 200)).toBe(true);
+    expect(sender.outbox.filter((m) => m.to === target.email)).toHaveLength(3);
+    expect(await db.auditLog.count({ where: { action: "auth.password.reset_throttled", actorUserId: target.id } })).toBe(2);
+  });
+
   it("gives the same answer whether or not the email has an account", async () => {
     const before = sender.outbox.length;
     const unknown = await post("/request-password-reset", { email: "nobody-here@ifali-tests.test", redirectTo: "/reset-password" });
