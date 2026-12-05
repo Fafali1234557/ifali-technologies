@@ -29,11 +29,11 @@ enum SchoolStatus {
 
 /// A school is a tenant. Almost all data in the system belongs to exactly one school.
 model School {
-  id        String       @id @default(uuid(7)) @db.Uuid
-  name      String
+  id     String       @id @default(uuid(7)) @db.Uuid
+  name   String
   /// Short unique code used internally, e.g. "bright-future-academy". Not used for authorization.
-  slug      String       @unique
-  status    SchoolStatus @default(ACTIVE)
+  slug   String       @unique
+  status SchoolStatus @default(ACTIVE)
 
   // Identity and branding (edited in Phase 3)
   logoFileKey    String?
@@ -56,6 +56,7 @@ model School {
   auditLogs     AuditLog[]
   academicYears AcademicYear[]
   academicTerms AcademicTerm[]
+  invitations   Invitation[]
 
   @@map("schools")
 }
@@ -115,25 +116,26 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  sessions    Session[]
-  accounts    Account[]
-  memberships SchoolMembership[]
+  sessions        Session[]
+  accounts        Account[]
+  memberships     SchoolMembership[]
+  invitationsSent Invitation[]       @relation("InvitedBy")
 
   @@map("users")
 }
 
 model Session {
-  id        String   @id @default(uuid(7)) @db.Uuid
+  id                 String   @id @default(uuid(7)) @db.Uuid
   /// Random token stored in the browser cookie (signed). Looked up on every request.
-  token     String   @unique
-  expiresAt DateTime
-  ipAddress String?
-  userAgent String?
-  userId    String   @db.Uuid
+  token              String   @unique
+  expiresAt          DateTime
+  ipAddress          String?
+  userAgent          String?
+  userId             String   @db.Uuid
   /// The school membership (school + role) the user is currently working as.
   /// Always re-checked against the user's ACTIVE memberships on every request;
   /// never trusted on its own.
-  activeMembershipId String? @db.Uuid
+  activeMembershipId String?  @db.Uuid
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -268,4 +270,41 @@ model AcademicTerm {
   @@unique([schoolId, academicYearId, name])
   @@unique([schoolId, id])
   @@map("academic_terms")
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+/// An invitation for someone to join ONE school with ONE role.
+/// Only a hash of the secret link token is stored, so a database leak cannot be used to accept invites.
+/// "Expired" is not a status: a PENDING invitation past expiresAt is expired.
+model Invitation {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  schoolId       String           @db.Uuid
+  /// Always stored in lower case.
+  email          String
+  role           SchoolRole
+  /// SHA-256 of the secret token in the link (hex). Changes when the invitation is re-sent.
+  tokenHash      String           @unique
+  expiresAt      DateTime
+  status         InvitationStatus @default(PENDING)
+  invitedById    String           @db.Uuid
+  acceptedAt     DateTime?
+  acceptedUserId String?          @db.Uuid
+  revokedAt      DateTime?
+  /// How many times the email has been sent (first send + re-sends).
+  sendCount      Int              @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school    School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  invitedBy User   @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, status, createdAt])
+  @@map("invitations")
 }

@@ -1,11 +1,12 @@
 import "server-only";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { academicTermSchema, academicYearSchema, idSchema } from "@/features/settings/schemas";
+import { academicTermSchema, academicYearSchema } from "@/features/settings/schemas";
 import { writeAudit } from "@/server/audit/audit";
 import { NotFoundError } from "@/server/errors";
 import { requirePermission } from "@/server/permissions/guard";
 import type { TenantContext } from "@/server/tenant/resolve";
 import { scopedDb } from "@/server/tenant/scoped-db";
+import { parseIdOrNotFound } from "./ids";
 import { fail, fromZodError, ok, type ActionResult } from "./result";
 
 /**
@@ -122,12 +123,6 @@ async function guarded<T>(work: () => Promise<ActionResult<T>>): Promise<ActionR
   }
 }
 
-function parseId(id: unknown): string {
-  const parsed = idSchema.safeParse(id);
-  // A malformed id is treated exactly like an id from another school: "not found".
-  if (!parsed.success) throw new NotFoundError();
-  return parsed.data;
-}
 
 // ── Years ───────────────────────────────────────────────────────
 
@@ -166,7 +161,7 @@ export async function updateAcademicYear(
   input: unknown,
 ): Promise<ActionResult> {
   requirePermission(ctx, MANAGE);
-  const id = parseId(yearId);
+  const id = parseIdOrNotFound(yearId);
   const parsed = academicYearSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
   const { name, startDate, endDate } = parsed.data;
@@ -193,7 +188,7 @@ export async function updateAcademicYear(
 /** Only an empty year (no terms) can be deleted. Later modules (classes, fees) will also block it. */
 export async function deleteAcademicYear(db: PrismaClient, ctx: TenantContext, yearId: unknown): Promise<ActionResult> {
   requirePermission(ctx, MANAGE);
-  const id = parseId(yearId);
+  const id = parseIdOrNotFound(yearId);
 
   return guarded(() =>
     scopedDb(db, ctx.schoolId).$transaction(async (tx) => {
@@ -223,7 +218,7 @@ export async function deleteAcademicYear(db: PrismaClient, ctx: TenantContext, y
  */
 export async function setCurrentAcademicYear(db: PrismaClient, ctx: TenantContext, yearId: unknown): Promise<ActionResult> {
   requirePermission(ctx, MANAGE);
-  const id = parseId(yearId);
+  const id = parseIdOrNotFound(yearId);
 
   return guarded(() =>
     scopedDb(db, ctx.schoolId).$transaction(async (tx) => {
@@ -258,7 +253,7 @@ export async function createAcademicTerm(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   requirePermission(ctx, MANAGE);
-  const academicYearId = parseId(yearId);
+  const academicYearId = parseIdOrNotFound(yearId);
   const parsed = academicTermSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
   const { name, sequence, startDate, endDate } = parsed.data;
@@ -298,7 +293,7 @@ export async function updateAcademicTerm(
   input: unknown,
 ): Promise<ActionResult> {
   requirePermission(ctx, MANAGE);
-  const id = parseId(termId);
+  const id = parseIdOrNotFound(termId);
   const parsed = academicTermSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
   const { name, sequence, startDate, endDate } = parsed.data;
@@ -325,7 +320,7 @@ export async function updateAcademicTerm(
 
 export async function deleteAcademicTerm(db: PrismaClient, ctx: TenantContext, termId: unknown): Promise<ActionResult> {
   requirePermission(ctx, MANAGE);
-  const id = parseId(termId);
+  const id = parseIdOrNotFound(termId);
 
   return guarded(() =>
     scopedDb(db, ctx.schoolId).$transaction(async (tx) => {
@@ -348,7 +343,7 @@ export async function deleteAcademicTerm(db: PrismaClient, ctx: TenantContext, t
 /** Makes one term current. Its year becomes the current year too, so the two always agree. */
 export async function setCurrentAcademicTerm(db: PrismaClient, ctx: TenantContext, termId: unknown): Promise<ActionResult> {
   requirePermission(ctx, MANAGE);
-  const id = parseId(termId);
+  const id = parseIdOrNotFound(termId);
 
   return guarded(() =>
     scopedDb(db, ctx.schoolId).$transaction(async (tx) => {

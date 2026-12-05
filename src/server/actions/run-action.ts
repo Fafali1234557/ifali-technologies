@@ -1,6 +1,7 @@
 import "server-only";
 import { writeAuditSafely } from "@/server/audit/audit";
 import { db } from "@/server/db";
+import { EmailNotConfiguredError } from "@/server/email/email";
 import { ForbiddenError, NotFoundError } from "@/server/errors";
 import type { ActionResult } from "@/server/services/result";
 import { requireTenantContext } from "@/server/tenant/context";
@@ -36,6 +37,10 @@ export async function runAction<T>(
     }
     if (error instanceof NotFoundError) {
       return { ok: false, error: "That item no longer exists. Refresh the page and try again." };
+    }
+    if (error instanceof EmailNotConfiguredError) {
+      console.error(`[action ${name}] email is not configured`);
+      return { ok: false, error: "Email sending isn't set up yet. Please contact IFALI support." };
     }
     console.error(`[action ${name}] failed`, error);
     return { ok: false, error: "Something went wrong. Please try again." };

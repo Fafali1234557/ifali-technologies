@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 3 (school settings, branding and academic calendar) complete. See
+**Current stage:** Phase 4 (users, invitations and password reset) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -94,6 +94,15 @@ docs/              Plan and architecture decisions
 - Business rules live in `src/server/services` (they check permissions, validate, save and audit).
   Server actions in `src/server/actions` are thin wrappers run through `runAction`, which takes the
   school from the session and never shows internal errors to the browser.
+
+## Inviting people and email
+
+School admins invite teachers, accountants, parents and other admins from **Users & access**.
+The person gets an email with a one-time link (valid 7 days) to create their account.
+
+- **Development:** with no `RESEND_API_KEY`, emails are not sent. They are printed in the terminal
+  running `npm run dev`: copy the link from there to test.
+- **Real email:** set `RESEND_API_KEY` and `EMAIL_FROM` in `.env` (see `docs/adr/0005-email.md`).
 
 ## Uploaded files
 

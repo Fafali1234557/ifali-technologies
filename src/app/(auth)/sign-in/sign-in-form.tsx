@@ -19,7 +19,7 @@ function messageForStatus(status: number | undefined): string {
   return "We couldn't sign you in right now. Please try again.";
 }
 
-export function SignInForm() {
+export function SignInForm({ next }: { next: string }) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
@@ -37,7 +37,7 @@ export function SignInForm() {
       return;
     }
     setRedirecting(true);
-    router.replace("/dashboard");
+    router.replace(next);
     router.refresh();
   }
 

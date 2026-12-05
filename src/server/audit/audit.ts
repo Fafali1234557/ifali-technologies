@@ -24,7 +24,17 @@ export type AuditAction =
   | "academic.term.created"
   | "academic.term.updated"
   | "academic.term.deleted"
-  | "academic.term.set_current";
+  | "academic.term.set_current"
+  | "user.invited"
+  | "user.invite.resent"
+  | "user.invite.revoked"
+  | "user.invite.accepted"
+  | "user.account.created"
+  | "membership.suspended"
+  | "membership.reactivated"
+  | "auth.password.reset_requested"
+  | "auth.password.reset"
+  | "email.send_failed";
 
 export type AuditEntry = {
   action: AuditAction;

@@ -6,6 +6,8 @@ import { nextCookies } from "better-auth/next-js";
 import { getServerEnv } from "@/lib/env";
 import { writeAuditSafely } from "@/server/audit/audit";
 import { db } from "@/server/db";
+import { getEmailSender } from "@/server/email/email";
+import { passwordResetEmail } from "@/server/email/templates";
 
 const env = getServerEnv();
 
@@ -34,6 +36,25 @@ export const auth = betterAuth({
     disableSignUp: true,
     minPasswordLength: 10,
     maxPasswordLength: 128,
+
+    // Password reset: a one-time link, valid for 1 hour, sent by email.
+    resetPasswordTokenExpiresIn: 60 * 60,
+    // After a reset, every existing session is signed out (in case someone else had access).
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      // Never let a failure here reach the browser: the response must look the same
+      // whether or not the email exists, so it cannot be used to discover accounts.
+      try {
+        await getEmailSender().send(passwordResetEmail({ to: user.email, name: user.name, url }));
+        await writeAuditSafely(db, { action: "auth.password.reset_requested", actorUserId: user.id, entityType: "User", entityId: user.id });
+      } catch (error) {
+        console.error("[email] password reset email failed", error);
+        await writeAuditSafely(db, { action: "email.send_failed", actorUserId: user.id, entityType: "User", entityId: user.id, metadata: { kind: "password_reset" } });
+      }
+    },
+    onPasswordReset: async ({ user }) => {
+      await writeAuditSafely(db, { action: "auth.password.reset", actorUserId: user.id, entityType: "User", entityId: user.id });
+    },
   },
 
   session: {
@@ -57,6 +78,9 @@ export const auth = betterAuth({
     customRules: {
       // At most 5 sign-in attempts per minute from one IP address.
       "/sign-in/email": { window: 60, max: 5 },
+      // Reset emails: at most 3 requests per minute from one IP address.
+      "/request-password-reset": { window: 60, max: 3 },
+      "/reset-password": { window: 60, max: 5 },
     },
   },
 

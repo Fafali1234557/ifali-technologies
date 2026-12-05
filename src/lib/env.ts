@@ -20,6 +20,14 @@ const serverEnvSchema = z.object({
     .string()
     .min(32, "BETTER_AUTH_SECRET must be at least 32 characters of random text"),
   BETTER_AUTH_URL: z.url("BETTER_AUTH_URL must be a full URL, e.g. http://localhost:3000"),
+  /** Resend API key. Without it, emails are printed to the server console (development only). */
+  RESEND_API_KEY: z
+    .string()
+    .regex(/^re_[A-Za-z0-9_]{10,}$/, "RESEND_API_KEY must look like re_xxxxxxxx (from resend.com)")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  /** Sender shown on emails, e.g. "IFALI SMS <no-reply@mail.ifali.com>". The domain must be verified in Resend. */
+  EMAIL_FROM: z.string().min(3).max(200).optional().or(z.literal("").transform(() => undefined)),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
