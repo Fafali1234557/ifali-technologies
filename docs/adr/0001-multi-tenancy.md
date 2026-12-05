@@ -20,7 +20,14 @@ Isolation is enforced in five independent layers:
    rule stops pages and components from importing the unscoped client.
 3. **Composite foreign keys** (from Phase 3 onwards): child tables reference
    `(schoolId, parentId)`, so the database itself rejects cross-school links.
-4. **PostgreSQL Row-Level Security**, planned for Phase 10.
+4. **PostgreSQL Row-Level Security** (Phase 10, migration `20261206090000_row_level_security`).
+   Every school-owned table, and `schools` itself, has RLS switched on with a policy for the
+   restricted role `ifali_app`: only rows whose `schoolId` equals the transaction setting
+   `app.school_id`. `scopedDb` runs every query as `ifali_app` with that setting (`SET LOCAL`, so it
+   ends with the transaction): a single query becomes a small transaction, and
+   `scopedDb(...).$transaction(...)` sets it once for the whole transaction, raw SQL included.
+   With no school set, `ifali_app` sees nothing. It has no access to passwords (`accounts`),
+   `sessions` or sign-in tokens. Tests: tests/integration/row-level-security.test.ts.
 5. **Tests** (tests/integration/tenant-isolation.test.ts) that try to read, update,
    delete and create across schools, and must fail.
 
@@ -31,6 +38,14 @@ another school, so an attacker cannot learn that another school's record exists.
 - Every new school-owned model must be added to `TENANT_MODELS`. A unit test fails if
   a model with `schoolId` is missing from that list.
 - The scoped client does not rewrite raw SQL or nested writes made *through* a
-  non-school model. Layers 3 and 4 cover those; code review must watch for them.
+  non-school model; Row-Level Security covers those. Raw SQL through the scoped client is only
+  allowed inside `$transaction`, where the role is set.
+- Work that is not inside one school (sign-in, choosing a school, accepting an invitation,
+  updating the school's own settings) uses the unscoped owner connection and is not covered by
+  RLS. Keep that code small and reviewed; it lives in src/server only.
+- Every new school-owned table needs, in its migration, a GRANT to `ifali_app`, `ENABLE ROW LEVEL
+  SECURITY` and the `tenant_isolation` policy. The RLS test fails if one is missing.
+- The database role that runs migrations must be allowed to create roles (`CREATE ROLE`) the first
+  time. Check this with the hosting provider before production.
 - A user can hold several memberships (several schools, or two roles in one school).
   The session stores the active membership id; it is re-validated on every request.

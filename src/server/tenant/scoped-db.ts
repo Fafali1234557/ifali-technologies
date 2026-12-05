@@ -118,32 +118,84 @@ export function applyTenantScope(
   throw new TenantScopeError(`${model}.${operation} is not allowed through the scoped client`);
 }
 
+/** The locked-down database role school data runs as (created in the row_level_security migration). */
+export const APP_DB_ROLE = "ifali_app";
+
 /**
- * Returns a database client that can only see and change ONE school's rows.
- *
- * For every school-owned model it:
- * - adds `schoolId = <this school>` to every read, update, delete and count;
- * - sets `schoolId` on every create;
- * - refuses any attempt to use or move to a different school.
- *
- * This is a safety net (layer 2 of 5, see docs/adr/0001-multi-tenancy.md). Data
- * functions should still write `schoolId` explicitly so the intent is visible.
- *
- * Limitations: nested writes into school-owned models *through a non-school model*
- * are not rewritten, and raw SQL ($queryRaw) is not scoped. Composite foreign keys
- * (layer 3) and Row-Level Security (layer 4, Phase 10) cover those.
+ * Switches the current transaction to the restricted role and the given school. Both settings are
+ * LOCAL: they end with the transaction, so a pooled connection never carries them to another request.
  */
-export function scopedDb(db: PrismaClient, schoolId: string) {
-  if (!schoolId) throw new TenantScopeError("scopedDb called without a schoolId");
-  return db.$extends({
+function enterSchool(client: Pick<PrismaClient, "$executeRaw">, schoolId: string) {
+  return client.$executeRaw`SELECT set_config('role', ${APP_DB_ROLE}, true), set_config('app.school_id', ${schoolId}, true)`;
+}
+
+function tenantScope(schoolId: string) {
+  return {
     name: "ifali-tenant-scope",
     query: {
       $allModels: {
-        async $allOperations({ model, operation, args, query }) {
-          if (!TENANT_MODELS.has(model)) return query(args);
-          return query(applyTenantScope(model, operation, args, schoolId) as typeof args);
+        async $allOperations({ model, operation, args, query }: { model: string; operation: string; args: unknown; query: (a: unknown) => Promise<unknown> }) {
+          if (!TENANT_MODELS.has(model as Prisma.ModelName)) return query(args);
+          return query(applyTenantScope(model, operation, args, schoolId));
         },
       },
+    },
+  } as const;
+}
+
+/**
+ * Returns a database client that can only see and change ONE school's rows.
+ *
+ * Two independent guards (layers 2 and 4, see docs/adr/0001-multi-tenancy.md):
+ *
+ * 1. In the app: for every school-owned model it adds `schoolId = <this school>` to every read,
+ *    update, delete and count, sets `schoolId` on every create, and refuses any attempt to use or
+ *    move to a different school.
+ * 2. In PostgreSQL: every query runs in a transaction as the restricted role `ifali_app` with
+ *    `app.school_id` set, so Row-Level Security hides and refuses other schools' rows, including
+ *    raw SQL, nested writes and joins.
+ *
+ * A single query becomes its own small transaction. `$transaction(async (tx) => ...)` sets the
+ * role and school once at the start, and every query inside it (raw SQL too) is covered.
+ */
+export function scopedDb(db: PrismaClient, schoolId: string) {
+  if (!schoolId) throw new TenantScopeError("scopedDb called without a schoolId");
+
+  // Used inside $transaction: the role/school are already set for the whole transaction.
+  const inner = db.$extends(tenantScope(schoolId));
+
+  // Used for single queries: wrap each one in [enter school, query].
+  const outer = db.$extends({
+    name: "ifali-tenant-scope-rls",
+    query: {
+      $allModels: {
+        async $allOperations({ model, operation, args, query }) {
+          const scoped = TENANT_MODELS.has(model) ? (applyTenantScope(model, operation, args, schoolId) as typeof args) : args;
+          const [, result] = await db.$transaction([enterSchool(db, schoolId), query(scoped)]);
+          return result;
+        },
+      },
+    },
+  });
+
+  const transaction = ((fn: unknown, options?: unknown) => {
+    if (typeof fn !== "function") {
+      throw new TenantScopeError("Use $transaction(async (tx) => ...) with the scoped client; the array form is not supported");
+    }
+    return inner.$transaction(async (tx) => {
+      await enterSchool(tx, schoolId);
+      return (fn as (t: typeof tx) => Promise<unknown>)(tx);
+    }, options as Parameters<typeof inner.$transaction>[1]);
+  }) as typeof outer.$transaction;
+
+  return new Proxy(outer, {
+    get(target, prop, receiver) {
+      if (prop === "$transaction") return transaction;
+      // Raw SQL outside a transaction would skip the role switch. Use it inside $transaction.
+      if (typeof prop === "string" && /^\$(query|execute)Raw/.test(prop)) {
+        throw new TenantScopeError(`${prop} is only allowed inside scopedDb(...).$transaction`);
+      }
+      return Reflect.get(target, prop, receiver);
     },
   });
 }

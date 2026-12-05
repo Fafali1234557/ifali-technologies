@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 9 (dashboards and parent portal) complete. See
+**Current stage:** Phase 10 (security hardening) in progress: database Row-Level Security done. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -195,5 +195,10 @@ Production needs object storage (Cloudflare R2) first: see `docs/adr/0004-file-s
 - Never commit `.env`. It is already in `.gitignore`.
 - Pages and components must not import `@/server/db`. Lint enforces this.
 - Every page uses `<GuardedPage>`; every server action calls `requireTenantContext()` and `requirePermission()`.
-- New school-owned tables need `schoolId` and must be added to `TENANT_MODELS`.
+- New school-owned tables need `schoolId` and must be added to `TENANT_MODELS`. Their migration
+  must also switch on Row-Level Security for them (copy the pattern in
+  `prisma/migrations/20261206090000_row_level_security`). A test fails if you forget.
+- School data goes through `scopedDb(db, ctx.schoolId)`. The database then only shows that one
+  school's rows (Row-Level Security, see docs/adr/0001-multi-tenancy.md). Raw SQL is only allowed
+  inside `scopedDb(...).$transaction(...)`.
 - Financial records are never deleted (see docs/adr/0003-money.md).
