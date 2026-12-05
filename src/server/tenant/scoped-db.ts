@@ -14,6 +14,11 @@ export const TENANT_MODELS: ReadonlySet<Prisma.ModelName> = new Set<Prisma.Model
   "Invitation",
   "SchoolClass",
   "ClassTeacher",
+  "SchoolSequence",
+  "Student",
+  "Guardian",
+  "StudentGuardian",
+  "StudentClassEnrollment",
 ]);
 
 /** Operations that take a `where` filter. */

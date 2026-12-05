@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 5 (classes and teacher assignment) complete. See
+**Current stage:** Phase 6 (admissions and students) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -109,7 +109,21 @@ The person gets an email with a one-time link (valid 7 days) to create their acc
 Admins add classes from **Classes**. Each class belongs to one academic year (so add the year in
 **Academic calendar** first), and can have a level, section and capacity. Admins assign teachers and
 pick one class teacher (form master). Teachers see only the classes they are assigned to. Classes
-are archived, never deleted. The student list (roster) of each class arrives with admissions in Phase 6.
+are archived, never deleted. Each class page lists its current students (the roster).
+
+## Admissions and students
+
+- **Admissions → New admission** registers a student with their main parent or guardian. Each
+  student gets an admission number automatically: `ADM-<year>-0001`, counting up per school and year.
+- Applications are **Pending** until an admin admits or declines them (or tick "Admit now").
+  Admitted students can later be **withdrawn**, and re-admitted. Nothing is ever deleted.
+- On a student's page, admins **place them in a class** (or change class: the old class stays in
+  the class history), edit details, and add guardians, including one already on file for a sibling.
+- Teachers see only the admitted students in the classes they are assigned to. Accountants can see
+  all students (needed for fees) but cannot change them.
+- Only the details a school needs are collected (no medical notes or photos yet). This follows the
+  principles of Ghana's Data Protection Act, 2012 (Act 843). It is **not** a claim of legal
+  compliance, which needs a proper review.
 
 ## Uploaded files
 

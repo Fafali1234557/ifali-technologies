@@ -52,13 +52,18 @@ model School {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships   SchoolMembership[]
-  auditLogs     AuditLog[]
-  academicYears AcademicYear[]
-  academicTerms AcademicTerm[]
-  invitations   Invitation[]
-  classes       SchoolClass[]
-  classTeachers ClassTeacher[]
+  memberships      SchoolMembership[]
+  auditLogs        AuditLog[]
+  academicYears    AcademicYear[]
+  academicTerms    AcademicTerm[]
+  invitations      Invitation[]
+  classes          SchoolClass[]
+  classTeachers    ClassTeacher[]
+  sequences        SchoolSequence[]
+  students         Student[]
+  guardians        Guardian[]
+  studentGuardians StudentGuardian[]
+  enrollments      StudentClassEnrollment[]
 
   @@map("schools")
 }
@@ -92,6 +97,7 @@ model SchoolMembership {
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   classAssignments ClassTeacher[]
+  guardians        Guardian[]
 
   @@unique([schoolId, userId, role])
   @@unique([schoolId, id])
@@ -124,6 +130,7 @@ model User {
   accounts        Account[]
   memberships     SchoolMembership[]
   invitationsSent Invitation[]       @relation("InvitedBy")
+  studentsCreated Student[]          @relation("StudentCreatedBy")
 
   @@map("users")
 }
@@ -241,9 +248,10 @@ model AcademicYear {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  terms   AcademicTerm[]
-  classes SchoolClass[]
+  school      School                   @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  terms       AcademicTerm[]
+  classes     SchoolClass[]
+  enrollments StudentClassEnrollment[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, id])
@@ -333,12 +341,15 @@ model SchoolClass {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  school       School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  academicYear AcademicYear   @relation(fields: [schoolId, academicYearId], references: [schoolId, id], onDelete: Restrict)
+  school       School                   @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear             @relation(fields: [schoolId, academicYearId], references: [schoolId, id], onDelete: Restrict)
   teachers     ClassTeacher[]
+  enrollments  StudentClassEnrollment[]
 
   @@unique([schoolId, academicYearId, name])
   @@unique([schoolId, id])
+  /// Lets an enrollment's foreign key prove its class is in the enrollment's year.
+  @@unique([schoolId, academicYearId, id])
   @@index([schoolId, academicYearId])
   @@map("school_classes")
 }
@@ -363,4 +374,152 @@ model ClassTeacher {
   @@unique([schoolId, id])
   @@index([schoolId, membershipId])
   @@map("class_teachers")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+/// PENDING: applied, not yet decided. ADMITTED: a current student. REJECTED: not admitted.
+/// WITHDRAWN: left the school. Records are never deleted.
+enum AdmissionStatus {
+  PENDING
+  ADMITTED
+  REJECTED
+  WITHDRAWN
+}
+
+/// ACTIVE: the student's current class for that year. The others are history.
+enum EnrollmentStatus {
+  ACTIVE
+  TRANSFERRED
+  COMPLETED
+  WITHDRAWN
+}
+
+/// Safe per-school numbering (admission numbers now; invoices and receipts later).
+/// Incremented inside the same transaction that uses the number, so two people
+/// registering at the same moment can never get the same number.
+model SchoolSequence {
+  schoolId  String @db.Uuid
+  /// e.g. "ADMISSION:2026"
+  kind      String
+  nextValue Int    @default(1)
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@id([schoolId, kind])
+  @@map("school_sequences")
+}
+
+/// A child applying to, studying at, or formerly at ONE school.
+/// Only the details the school needs are collected (data minimisation).
+model Student {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  schoolId        String          @db.Uuid
+  /// Generated, unique within the school, e.g. ADM-2026-0001.
+  admissionNumber String
+  firstName       String
+  middleName      String?
+  lastName        String
+  dateOfBirth     DateTime        @db.Date
+  gender          Gender?
+  address         String?
+  previousSchool  String?
+  admissionDate   DateTime        @db.Date
+  admissionStatus AdmissionStatus @default(PENDING)
+  statusChangedAt DateTime?
+  createdById     String?         @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school      School                   @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  createdBy   User?                    @relation("StudentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  guardians   StudentGuardian[]
+  enrollments StudentClassEnrollment[]
+
+  @@unique([schoolId, admissionNumber])
+  @@unique([schoolId, id])
+  @@index([schoolId, admissionStatus, lastName, firstName])
+  @@map("students")
+}
+
+/// A parent, guardian or emergency contact. Many never sign in. One guardian can be
+/// linked to several children (siblings). `membershipId` is set only once the person
+/// is a verified PARENT user of this school (parent portal, a later phase).
+model Guardian {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  schoolId     String  @db.Uuid
+  fullName     String
+  phone        String
+  email        String?
+  address      String?
+  occupation   String?
+  membershipId String? @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school     School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  membership SchoolMembership? @relation(fields: [schoolId, membershipId], references: [schoolId, id], onDelete: Restrict)
+  students   StudentGuardian[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, phone])
+  @@map("guardians")
+}
+
+/// The link between a student and a guardian, with how they are related.
+model StudentGuardian {
+  id                 String  @id @default(uuid(7)) @db.Uuid
+  schoolId           String  @db.Uuid
+  studentId          String  @db.Uuid
+  guardianId         String  @db.Uuid
+  /// e.g. "Mother", "Uncle", "Grandmother".
+  relationship       String
+  isPrimaryContact   Boolean @default(false)
+  isEmergencyContact Boolean @default(false)
+  /// Explicit permission for this guardian to see the child in the parent portal (later phase).
+  canViewPortal      Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school   School   @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  student  Student  @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: Restrict)
+  guardian Guardian @relation(fields: [schoolId, guardianId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, studentId, guardianId])
+  @@unique([schoolId, id])
+  @@index([schoolId, guardianId])
+  @@map("student_guardians")
+}
+
+/// A student's place in a class for one academic year. Moving class or finishing a
+/// year closes the old row and opens a new one, so the history is kept.
+model StudentClassEnrollment {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  schoolId       String           @db.Uuid
+  studentId      String           @db.Uuid
+  classId        String           @db.Uuid
+  academicYearId String           @db.Uuid
+  status         EnrollmentStatus @default(ACTIVE)
+  startDate      DateTime         @db.Date
+  endDate        DateTime?        @db.Date
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  student      Student      @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: Restrict)
+  /// The class must be in the same academic year as the enrollment.
+  class        SchoolClass  @relation(fields: [schoolId, academicYearId, classId], references: [schoolId, academicYearId, id], onDelete: Restrict)
+  academicYear AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, classId, status])
+  @@index([schoolId, studentId])
+  @@map("student_class_enrollments")
 }

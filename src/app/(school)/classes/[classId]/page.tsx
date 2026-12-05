@@ -14,7 +14,9 @@ import {
   EditClassButton,
   TeacherRowActions,
 } from "@/features/classes/components/class-buttons";
+import { GENDER_LABELS } from "@/features/students/labels";
 import { loadClassDetail } from "@/server/data/classes";
+import { loadClassRoster } from "@/server/data/students";
 import { NotFoundError } from "@/server/errors";
 import type { TenantContext } from "@/server/tenant/resolve";
 
@@ -34,6 +36,7 @@ async function ClassDetail({ ctx, classId }: { ctx: TenantContext; classId: stri
     throw error;
   }
   const { cls, teacherOptions } = data;
+  const roster = await loadClassRoster(ctx, cls.id);
   const assigned = new Set(cls.teachers.map((t) => t.membershipId));
   const available = teacherOptions.filter((t) => !assigned.has(t.membershipId));
   const details = [cls.level, cls.section].filter(Boolean).join(" · ");
@@ -146,14 +149,59 @@ async function ClassDetail({ ctx, classId }: { ctx: TenantContext; classId: stri
               <GraduationCap aria-hidden className="size-4 text-brand-500" /> Students
             </span>
           }
+          description={
+            cls.capacity
+              ? `${roster.length} of ${cls.capacity} places filled`
+              : `${roster.length} ${roster.length === 1 ? "student" : "students"}`
+          }
+          actions={
+            cls.canManage && !cls.archived ? (
+              <Link href="/students" className="text-sm font-medium text-brand-700 hover:underline">
+                Place students from their profile
+              </Link>
+            ) : undefined
+          }
         />
-        <CardBody>
-          <EmptyState
-            icon={GraduationCap}
-            title="Students come next"
-            description="The class list (roster) will appear here once student admissions are added in the next phase."
-          />
-        </CardBody>
+        {roster.length === 0 ? (
+          <CardBody>
+            <EmptyState
+              icon={GraduationCap}
+              title="No students in this class yet"
+              description={
+                cls.canManage
+                  ? "Admit students in Admissions, then use “Place in a class” on each student's page."
+                  : "Students appear here once the school places them in this class."
+              }
+            />
+          </CardBody>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <THead>
+                <TR>
+                  <TH>#</TH>
+                  <TH>Student</TH>
+                  <TH>Admission no.</TH>
+                  <TH>Gender</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {roster.map((r, i) => (
+                  <TR key={r.studentId}>
+                    <TD className="text-sm tabular-nums text-slate-500">{i + 1}</TD>
+                    <TD>
+                      <Link href={`/students/${r.studentId}`} className="font-medium text-slate-900 hover:text-brand-700 hover:underline">
+                        {r.name}
+                      </Link>
+                    </TD>
+                    <TD className="font-mono text-xs text-slate-600">{r.admissionNumber}</TD>
+                    <TD className="text-sm text-slate-600">{r.gender ? GENDER_LABELS[r.gender] : "—"}</TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -41,7 +41,15 @@ export type AuditAction =
   | "class.restored"
   | "class.teacher.assigned"
   | "class.teacher.removed"
-  | "class.teacher.class_teacher_changed";
+  | "class.teacher.class_teacher_changed"
+  | "student.registered"
+  | "student.updated"
+  | "student.status_changed"
+  | "student.placed"
+  | "guardian.linked"
+  | "guardian.updated"
+  | "guardian.link_updated"
+  | "guardian.unlinked";
 
 export type AuditEntry = {
   action: AuditAction;
