@@ -60,7 +60,9 @@ export type AuditAction =
   | "fee.structure.duplicated"
   | "invoice.issued"
   | "invoice.class_issued"
-  | "invoice.voided";
+  | "invoice.voided"
+  | "payment.recorded"
+  | "payment.reversed";
 
 export type AuditEntry = {
   action: AuditAction;

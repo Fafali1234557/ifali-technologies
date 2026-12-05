@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 7 (fees and invoices) complete. See
+**Current stage:** Phase 8 (payments and receipts) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -142,7 +142,26 @@ are archived, never deleted. Each class page lists its current students (the ros
 - Money is stored as whole pesewas (no rounding errors). Percentage discounts round down.
 - Each invoice has a printable page (**Print**). A student's page shows their invoices and balance.
 - School admins can see fees and invoices; issuing and voiding invoices needs the **Accountant** role.
-- Recording payments and receipts comes in Phase 8.
+
+## Payments and receipts
+
+- Accountants use **Payments → Record payment** (or the button on an invoice or a student's page).
+  Pick the student, type the amount, and how it was paid: cash, mobile money, bank transfer,
+  cheque or other. Mobile money, bank and cheque payments need their reference.
+- The amount is put towards the student's unpaid invoices **oldest first**; you can change the
+  split. Part payments are fine. You can't record more than the student owes.
+- Each payment gets a receipt number automatically: `RCT-<year>-000001`, per school and year.
+  The receipt page can be printed or saved as PDF from the print window.
+- **No double payments:** pressing the button twice, or a slow connection retrying, gives the same
+  receipt instead of a second payment. The same mobile money / bank / cheque reference can't be
+  recorded twice.
+- Payments are never edited or deleted. A mistake is **reversed** with a reason: the money shows as
+  owed again, and the receipt stays on record marked REVERSED. An invoice with payments on it can
+  only be voided after those payments are reversed.
+- The database checks all of this at the end of every save: each invoice's paid amount always
+  equals its (not reversed) payments, and each payment is split over invoices in full.
+- **Payments** shows what was received today, this month or ever. School admins can see payments;
+  recording and reversing needs the **Accountant** role.
 
 ## Uploaded files
 

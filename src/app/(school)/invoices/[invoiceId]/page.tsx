@@ -1,16 +1,20 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GuardedPage } from "@/components/layout/guarded-page";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { buttonClasses } from "@/components/ui/button";
 import { PrintButton, VoidInvoiceButton } from "@/features/invoices/components/invoice-buttons";
 import { INVOICE_STATUS } from "@/features/invoices/labels";
+import { PAYMENT_METHOD_LABELS } from "@/features/payments/labels";
 import { formatCalendarDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { loadInvoice, loadMoneyDisplay } from "@/server/data/fees";
+import { loadInvoicePayments } from "@/server/data/payments";
 import { NotFoundError } from "@/server/errors";
+import { can } from "@/server/permissions/guard";
 import type { TenantContext } from "@/server/tenant/resolve";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -27,7 +31,8 @@ async function Invoice({ ctx, invoiceId }: { ctx: TenantContext; invoiceId: stri
     if (error instanceof NotFoundError) notFound();
     throw error;
   }
-  const { dateFormat } = await loadMoneyDisplay(ctx);
+  const [{ dateFormat }, payments] = await Promise.all([loadMoneyDisplay(ctx), loadInvoicePayments(ctx, inv.id)]);
+  const canPay = can(ctx, "payments.record") && (inv.status === "ISSUED" || inv.status === "PARTIALLY_PAID");
   const money = (n: number) => formatMoney(n, inv.currency);
   const date = (iso: string) => formatCalendarDate(iso, dateFormat);
   const isVoid = inv.status === "VOID";
@@ -39,6 +44,11 @@ async function Invoice({ ctx, invoiceId }: { ctx: TenantContext; invoiceId: stri
           <ArrowLeft aria-hidden className="size-4" /> Invoices
         </Link>
         <div className="flex gap-2">
+          {canPay && (
+            <Link href={`/payments/new?student=${inv.student.id}`} className={buttonClasses()}>
+              <Wallet aria-hidden className="size-4" /> Record payment
+            </Link>
+          )}
           <PrintButton />
           {inv.canManage && !isVoid && inv.amountPaid === 0 && <VoidInvoiceButton invoiceId={inv.id} invoiceNumber={inv.invoiceNumber} />}
         </div>
@@ -142,6 +152,32 @@ async function Invoice({ ctx, invoiceId }: { ctx: TenantContext; invoiceId: stri
             </div>
           </dl>
         </section>
+
+        {payments && payments.length > 0 && (
+          <section className="border-t border-slate-200 py-6">
+            <h2 className="mb-3 font-semibold text-slate-900">Payments</h2>
+            <ul className="divide-y divide-slate-100 text-sm">
+              {payments.map((p) => (
+                <li key={p.paymentId} className="flex flex-wrap justify-between gap-3 py-2">
+                  <span>
+                    <Link href={`/payments/${p.paymentId}`} className="font-mono text-xs text-slate-900 hover:underline print:no-underline">
+                      {p.receiptNumber}
+                    </Link>{" "}
+                    <span className="text-slate-600">
+                      {date(p.paidOn)} · {PAYMENT_METHOD_LABELS[p.method]}
+                    </span>
+                    {p.status === "REVERSED" && (
+                      <span className="ml-2">
+                        <Badge tone="neutral">Reversed</Badge>
+                      </span>
+                    )}
+                  </span>
+                  <span className={`tabular-nums ${p.status === "REVERSED" ? "text-slate-400 line-through" : "text-slate-900"}`}>{money(p.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <footer className="border-t border-slate-200 pt-4 text-xs text-slate-500">
           Issued by {inv.createdBy}. Please quote {inv.invoiceNumber} when paying.

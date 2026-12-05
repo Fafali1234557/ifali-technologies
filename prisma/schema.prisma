@@ -70,6 +70,9 @@ model School {
   feeStructureItems FeeStructureItem[]
   invoices          StudentInvoice[]
   invoiceItems      InvoiceItem[]
+  payments          Payment[]
+  paymentAllocations PaymentAllocation[]
+  paymentReversals  PaymentReversal[]
 
   @@map("schools")
 }
@@ -140,6 +143,8 @@ model User {
 
   invoicesCreated StudentInvoice[] @relation("InvoiceCreatedBy")
   invoicesVoided  StudentInvoice[] @relation("InvoiceVoidedBy")
+  paymentsRecorded Payment[]        @relation("PaymentRecordedBy")
+  paymentReversals PaymentReversal[] @relation("PaymentReversedBy")
 
   @@map("users")
 }
@@ -459,6 +464,7 @@ model Student {
   enrollments StudentClassEnrollment[]
 
   invoices StudentInvoice[]
+  payments Payment[]
 
   @@unique([schoolId, admissionNumber])
   @@unique([schoolId, id])
@@ -650,7 +656,7 @@ model StudentInvoice {
   subtotal       Int
   discountTotal  Int           @default(0)
   total          Int
-  /// Kept up to date by payments (Phase 8), inside the payment's transaction.
+  /// Kept up to date by payments, inside the payment's transaction (checked by the database).
   amountPaid     Int           @default(0)
   status         InvoiceStatus @default(ISSUED)
   voidedAt       DateTime?
@@ -668,6 +674,7 @@ model StudentInvoice {
   createdBy    User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   voidedBy     User?         @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
   items        InvoiceItem[]
+  allocations  PaymentAllocation[]
 
   @@unique([schoolId, invoiceNumber])
   @@unique([schoolId, id])
@@ -696,4 +703,94 @@ model InvoiceItem {
   @@unique([schoolId, id])
   @@index([schoolId, invoiceId])
   @@map("invoice_items")
+}
+
+// ─── Phase 8: payments and receipts ─────────────────────────────
+
+enum PaymentMethod {
+  CASH
+  MOBILE_MONEY
+  BANK_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+enum PaymentStatus {
+  RECORDED
+  REVERSED
+}
+
+/// Money received from (or for) a student. Never edited or deleted: a mistake is REVERSED.
+model Payment {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  schoolId       String        @db.Uuid
+  /// e.g. RCT-2026-000123, unique within the school.
+  receiptNumber  String
+  studentId      String        @db.Uuid
+  amount         Int
+  currency       String        @default("GHS")
+  method         PaymentMethod
+  /// Mobile money / bank / cheque reference, stored upper-case without spaces.
+  transactionRef String?
+  /// Who handed over the money (e.g. the mother's name). Optional.
+  payerName      String?
+  note           String?
+  /// The calendar day the money was received.
+  paidOn         DateTime      @db.Date
+  /// Sent by the form; the same key twice means a double-click, not a second payment.
+  idempotencyKey String
+  status         PaymentStatus @default(RECORDED)
+  recordedById   String        @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  school      School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  student     Student             @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: Restrict)
+  recordedBy  User                @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+  reversal    PaymentReversal?
+
+  @@unique([schoolId, receiptNumber])
+  @@unique([schoolId, idempotencyKey])
+  @@unique([schoolId, id])
+  @@index([schoolId, studentId])
+  @@index([schoolId, paidOn])
+  @@map("payments")
+}
+
+/// How much of a payment went to which invoice.
+model PaymentAllocation {
+  id        String @id @default(uuid(7)) @db.Uuid
+  schoolId  String @db.Uuid
+  paymentId String @db.Uuid
+  invoiceId String @db.Uuid
+  amount    Int
+
+  createdAt DateTime @default(now())
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  payment Payment        @relation(fields: [schoolId, paymentId], references: [schoolId, id], onDelete: Restrict)
+  invoice StudentInvoice @relation(fields: [schoolId, invoiceId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, paymentId, invoiceId])
+  @@index([schoolId, invoiceId])
+  @@map("payment_allocations")
+}
+
+/// The record of a reversed payment: why, who and when.
+model PaymentReversal {
+  id           String @id @default(uuid(7)) @db.Uuid
+  schoolId     String @db.Uuid
+  paymentId    String @db.Uuid
+  reason       String
+  reversedById String @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  school     School  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  payment    Payment @relation(fields: [schoolId, paymentId], references: [schoolId, id], onDelete: Restrict)
+  reversedBy User    @relation("PaymentReversedBy", fields: [reversedById], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, paymentId])
+  @@map("payment_reversals")
 }

@@ -1,4 +1,4 @@
-import { ArrowLeft, History, Plus, Receipt, School, Users } from "lucide-react";
+import { ArrowLeft, History, Plus, Receipt, School, Users, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,12 +9,14 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { InvoiceTable } from "@/features/invoices/components/invoice-table";
+import { PaymentTable } from "@/features/payments/components/payment-table";
 import { AddGuardianButton, GuardianRowActions } from "@/features/students/components/guardian-actions";
 import { EditStudentButton, PlaceStudentButton, StatusActions } from "@/features/students/components/student-actions";
 import { ADMISSION_STATUS_LABELS, ADMISSION_STATUS_TONES, ENROLLMENT_STATUS_LABELS, GENDER_LABELS } from "@/features/students/labels";
 import { formatCalendarDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { loadStudentAccount } from "@/server/data/fees";
+import { loadStudentPayments } from "@/server/data/payments";
 import { loadDateFormat, loadStudentDetail } from "@/server/data/students";
 import { NotFoundError } from "@/server/errors";
 import { can } from "@/server/permissions/guard";
@@ -45,7 +47,8 @@ async function StudentDetail({ ctx, studentId }: { ctx: TenantContext; studentId
     throw error;
   }
   const { student: s, classes } = data;
-  const [dateFormat, account] = await Promise.all([loadDateFormat(ctx), loadStudentAccount(ctx, s.id)]);
+  const [dateFormat, account, payments] = await Promise.all([loadDateFormat(ctx), loadStudentAccount(ctx, s.id), loadStudentPayments(ctx, s.id)]);
+  const canPay = can(ctx, "payments.record") && (account?.balance ?? 0) > 0;
   const canInvoice = can(ctx, "invoices.manage") && s.status === "ADMITTED";
   const fmt = (iso: string) => formatCalendarDate(iso, dateFormat);
 
@@ -245,14 +248,37 @@ async function StudentDetail({ ctx, studentId }: { ctx: TenantContext; studentId
                 : `Billed ${formatMoney(account.billed, account.currency)} · Paid ${formatMoney(account.paid, account.currency)} · Balance ${formatMoney(account.balance, account.currency)}`
             }
             actions={
-              canInvoice ? (
-                <Link href={`/invoices/new?student=${s.id}`} className={buttonClasses({ variant: "secondary", size: "sm" })}>
-                  <Plus aria-hidden className="size-4" /> New invoice
-                </Link>
+              canInvoice || canPay ? (
+                <div className="flex flex-wrap gap-2">
+                  {canPay && (
+                    <Link href={`/payments/new?student=${s.id}`} className={buttonClasses({ size: "sm" })}>
+                      <Wallet aria-hidden className="size-4" /> Record payment
+                    </Link>
+                  )}
+                  {canInvoice && (
+                    <Link href={`/invoices/new?student=${s.id}`} className={buttonClasses({ variant: "secondary", size: "sm" })}>
+                      <Plus aria-hidden className="size-4" /> New invoice
+                    </Link>
+                  )}
+                </div>
               ) : undefined
             }
           />
           {account.invoices.length > 0 && <InvoiceTable invoices={account.invoices} dateFormat={dateFormat} showStudent={false} />}
+        </Card>
+      )}
+
+      {payments && payments.length > 0 && (
+        <Card>
+          <CardHeader
+            title={
+              <span className="flex items-center gap-2">
+                <Wallet aria-hidden className="size-4 text-brand-500" /> Payments
+              </span>
+            }
+            description={`${payments.length} ${payments.length === 1 ? "receipt" : "receipts"}`}
+          />
+          <PaymentTable payments={payments} dateFormat={dateFormat} showStudent={false} />
         </Card>
       )}
     </div>

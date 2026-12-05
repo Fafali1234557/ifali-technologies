@@ -24,7 +24,7 @@ import { nextSequenceValue, todayIn } from "./sequences";
  * - Invoice numbers (INV-2026-000001) come from a per-school, per-year counter.
  * - A student gets at most one (non-void) invoice per fee structure, so "invoice the
  *   whole class" can safely be run again later to pick up newly admitted students.
- * - Payments (Phase 8) will update `amountPaid` and the PARTIALLY_PAID / PAID status.
+ * - Payments (services/payments.ts) update `amountPaid` and the PARTIALLY_PAID / PAID status.
  */
 
 const MANAGE = "invoices.manage" as const;

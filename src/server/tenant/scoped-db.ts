@@ -24,6 +24,9 @@ export const TENANT_MODELS: ReadonlySet<Prisma.ModelName> = new Set<Prisma.Model
   "FeeStructureItem",
   "StudentInvoice",
   "InvoiceItem",
+  "Payment",
+  "PaymentAllocation",
+  "PaymentReversal",
 ]);
 
 /** Operations that take a `where` filter. */
