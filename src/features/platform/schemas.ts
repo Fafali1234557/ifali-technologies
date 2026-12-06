@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { emailSchema } from "@/features/users/schemas";
+import { METHODS_NEEDING_REF, normaliseRef, PAYMENT_METHODS } from "@/features/payments/schemas";
+import { isoDate } from "@/features/settings/schemas";
 import { parseMoney } from "@/lib/money";
+import { MAX_PERIODS_PER_PAYMENT } from "@/lib/subscription";
 
 /**
  * Validation rules for the IFALI platform area (setting up and managing schools).
@@ -82,4 +85,58 @@ export function slugify(name: string): string {
     .slice(0, 50)
     .replace(/-+$/g, "");
   return slug || "school";
+}
+
+// ── Subscription payments (Phase 11c) ───────────────────────────
+
+/** The amount a school paid IFALI. At least GHS 0.01 (a free period is "Give more days"). */
+const subscriptionAmount = z.union([z.string(), z.number()]).transform((v, ctx) => {
+  const pesewas = typeof v === "number" ? (Number.isInteger(v) ? v : null) : parseMoney(v);
+  if (pesewas === null || pesewas < 1 || pesewas > MAX_PLAN_PRICE) {
+    ctx.addIssue({ code: "custom", message: "Enter the amount received, e.g. 1500 or 1500.50." });
+    return z.NEVER;
+  }
+  return pesewas;
+});
+
+export const recordSubscriptionPaymentSchema = z
+  .object({
+    periods: z.coerce
+      .number({ error: "Enter a number." })
+      .int("Use a whole number.")
+      .min(1, "At least 1.")
+      .max(MAX_PERIODS_PER_PAYMENT, `At most ${MAX_PERIODS_PER_PAYMENT}.`),
+    amount: subscriptionAmount,
+    method: z.enum(PAYMENT_METHODS, { error: "Choose how it was paid." }),
+    reference: z
+      .string()
+      .nullish()
+      .transform((v) => normaliseRef(v ?? ""))
+      .refine((v) => v === "" || /^[A-Z0-9][A-Z0-9/._-]{2,39}$/.test(v), "Use 3–40 letters, digits, / . _ or -.")
+      .transform((v) => (v === "" ? null : v)),
+    paidOn: isoDate("payment date"),
+    note: z
+      .string()
+      .trim()
+      .max(300, "Use at most 300 characters.")
+      .nullish()
+      .transform((v) => v || null),
+    idempotencyKey: z.string().min(8).max(100),
+  })
+  .superRefine((v, ctx) => {
+    if (METHODS_NEEDING_REF.includes(v.method) && !v.reference) {
+      ctx.addIssue({ code: "custom", path: ["reference"], message: "Enter the transaction or cheque reference." });
+    }
+  });
+export type RecordSubscriptionPaymentInput = z.input<typeof recordSubscriptionPaymentSchema>;
+export type RecordSubscriptionPaymentOutput = z.output<typeof recordSubscriptionPaymentSchema>;
+
+export const reverseSubscriptionPaymentSchema = z.object({
+  reason: z.string().trim().min(5, "Say briefly why (at least 5 characters).").max(300, "Use at most 300 characters."),
+});
+export type ReverseSubscriptionPaymentInput = z.input<typeof reverseSubscriptionPaymentSchema>;
+
+/** SUB-000042 */
+export function formatSubscriptionReceipt(n: number | bigint): string {
+  return `SUB-${String(n).padStart(6, "0")}`;
 }

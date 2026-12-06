@@ -6,15 +6,9 @@ import { db } from "@/server/db";
 import { getEmailSender } from "@/server/email/email";
 import { runPlatformAction } from "@/server/platform/guard";
 import { createSchoolWithFirstAdmin, reactivateSchool, resendAdminInvitation, suspendSchool } from "@/server/services/platform";
-import {
-  changeSchoolPlan,
-  createPlan,
-  extendSubscription,
-  setPlanActive,
-  startSubscription,
-  updatePlan,
-} from "@/server/services/platform-billing";
+import { changeSchoolPlan, createPlan, extendSubscription, setPlanActive, startSubscription, updatePlan } from "@/server/services/platform-billing";
 import type { ActionResult } from "@/server/services/result";
+import { recordSubscriptionPayment, reverseSubscriptionPayment } from "@/server/services/subscription-payments";
 
 /*
  * Server actions for the IFALI platform area. Who is acting comes from the session, and
@@ -70,4 +64,14 @@ export async function changeSchoolPlanAction(schoolId: unknown, input: unknown) 
 
 export async function extendSubscriptionAction(schoolId: unknown, input: unknown) {
   return done(await runPlatformAction("platform.subscription.extend", (actor) => extendSubscription(db, actor.userId, schoolId, input)));
+}
+
+export async function recordSubscriptionPaymentAction(schoolId: unknown, input: unknown) {
+  return done(await runPlatformAction("platform.subscription.payment", (actor) => recordSubscriptionPayment(db, actor.userId, schoolId, input)));
+}
+
+export async function reverseSubscriptionPaymentAction(paymentId: unknown, input: unknown) {
+  return done(
+    await runPlatformAction("platform.subscription.reverse_payment", (actor) => reverseSubscriptionPayment(db, actor.userId, paymentId, input)),
+  );
 }

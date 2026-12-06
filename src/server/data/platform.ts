@@ -5,6 +5,7 @@ import { NotFoundError } from "@/server/errors";
 import { requirePlatformAdmin } from "@/server/platform/guard";
 import { getSchoolDetail, listSchools } from "@/server/services/platform";
 import { listPlans } from "@/server/services/platform-billing";
+import { listSubscriptionPayments } from "@/server/services/subscription-payments";
 
 /** Page loaders for /platform. Each one checks the platform admin first. */
 
@@ -30,4 +31,15 @@ export async function loadPlatformActor() {
 export async function loadPlatformPlans() {
   const actor = await requirePlatformAdmin("/platform/plans");
   return listPlans(db, actor.userId);
+}
+
+/** One school's payments to IFALI (school page), or the latest across all schools (Payments page). */
+export async function loadPlatformPayments(schoolId?: string) {
+  const actor = await requirePlatformAdmin(schoolId ? "/platform/schools" : "/platform/payments");
+  try {
+    return await listSubscriptionPayments(db, actor.userId, schoolId ? { schoolId } : { take: 300 });
+  } catch (error) {
+    if (error instanceof NotFoundError) notFound();
+    throw error;
+  }
 }

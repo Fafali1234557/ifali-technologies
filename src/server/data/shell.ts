@@ -9,6 +9,7 @@ import { getSchoolPlan } from "@/server/services/subscription-access";
 import { logoVersionFromKey } from "@/server/services/school-settings";
 import { getTenantResolution, requireTenantContext } from "@/server/tenant/context";
 import type { TenantContext } from "@/server/tenant/resolve";
+import { listOwnSubscriptionPayments } from "@/server/services/subscription-payments";
 import { scopedDb } from "@/server/tenant/scoped-db";
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -103,5 +104,12 @@ export async function loadSchoolPlanSummary(ctx: TenantContext) {
   const plan = await getSchoolPlan(db, ctx.schoolId);
   if (!plan) return null;
   const currentStudents = await scopedDb(db, ctx.schoolId).student.count({ where: { schoolId: ctx.schoolId, admissionStatus: "ADMITTED" } });
-  return { ...plan, currentStudents, endsOn: noticeDate.format(plan.status.endsAt), graceEndsOn: noticeDate.format(plan.status.graceEndsAt) };
+  const payments = await listOwnSubscriptionPayments(db, ctx.schoolId);
+  return {
+    ...plan,
+    currentStudents,
+    payments,
+    endsOn: noticeDate.format(plan.status.endsAt),
+    graceEndsOn: noticeDate.format(plan.status.graceEndsAt),
+  };
 }

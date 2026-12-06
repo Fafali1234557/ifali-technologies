@@ -73,6 +73,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "platform.subscription.started": "IFALI started this school’s subscription",
   "platform.subscription.plan_changed": "IFALI changed this school’s plan",
   "platform.subscription.extended": "IFALI extended this school’s subscription",
+  "platform.subscription.payment_recorded": "IFALI recorded a subscription payment",
+  "platform.subscription.payment_reversed": "IFALI reversed a subscription payment",
 };
 
 export function auditActionLabel(action: string): string {

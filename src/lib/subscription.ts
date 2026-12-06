@@ -63,3 +63,20 @@ export const SUBSCRIPTION_STATE_LABELS: Record<SubscriptionStateName, string> = 
   GRACE: "Read-only (grace period)",
   LOCKED: "Locked (ended)",
 };
+
+/**
+ * `from` moved forward by whole calendar months (UTC). A day that doesn't exist in the target
+ * month becomes that month's last day: 31 Jan + 1 month = 28/29 Feb.
+ */
+export function addMonths(from: Date, months: number): Date {
+  const d = new Date(from.getTime());
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
+  return d;
+}
+
+/** Most billing periods one subscription payment may cover. */
+export const MAX_PERIODS_PER_PAYMENT = 6;

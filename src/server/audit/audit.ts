@@ -75,7 +75,9 @@ export type AuditAction =
   | "platform.plan.updated"
   | "platform.subscription.started"
   | "platform.subscription.plan_changed"
-  | "platform.subscription.extended";
+  | "platform.subscription.extended"
+  | "platform.subscription.payment_recorded"
+  | "platform.subscription.payment_reversed";
 
 export type AuditEntry = {
   action: AuditAction;

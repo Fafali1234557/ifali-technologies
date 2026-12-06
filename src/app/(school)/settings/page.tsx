@@ -10,6 +10,9 @@ import { PreferencesForm } from "@/features/settings/components/preferences-form
 import { ProfileForm } from "@/features/settings/components/profile-form";
 import { loadSchoolSettings, timeZoneOptions } from "@/server/data/settings";
 import { loadSchoolPlanSummary } from "@/server/data/shell";
+import { PAYMENT_METHOD_LABELS } from "@/features/payments/labels";
+import { formatCalendarDate } from "@/lib/dates";
+import { formatMoney } from "@/lib/money";
 import type { TenantContext } from "@/server/tenant/resolve";
 
 export const metadata: Metadata = { title: "School settings" };
@@ -93,6 +96,26 @@ async function Settings({ ctx }: { ctx: TenantContext }) {
               After the end date the school is read-only for 14 days (everything can be viewed, nothing changed), then nobody can sign in until it is
               renewed. Nothing is ever deleted. Applications don&apos;t count towards the student limit; admitted students do.
             </p>
+            {plan.payments.length > 0 && (
+              <div className="mt-6">
+                <h3 className="text-sm font-semibold text-slate-900">Payments to IFALI</h3>
+                <ul className="mt-2 divide-y divide-slate-100 text-sm">
+                  {plan.payments.map((p) => (
+                    <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                      <span>
+                        <span className="font-medium text-slate-900">{p.receiptNumber}</span>
+                        <span className="text-slate-600">
+                          {" "}
+                          · {formatCalendarDate(p.paidOn, s.dateFormat)} · {PAYMENT_METHOD_LABELS[p.method]} · {p.planName} × {p.periods}
+                        </span>
+                        {p.reversed && <span className="ml-2 text-xs text-slate-500">(reversed by IFALI)</span>}
+                      </span>
+                      <span className={p.reversed ? "text-slate-400 line-through" : "font-medium text-slate-900"}>{formatMoney(p.amount, p.currency)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </CardBody>
         </Card>
       )}

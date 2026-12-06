@@ -65,16 +65,17 @@ model School {
   studentGuardians StudentGuardian[]
   enrollments      StudentClassEnrollment[]
 
-  feeCategories     FeeCategory[]
-  feeStructures     FeeStructure[]
-  feeStructureItems FeeStructureItem[]
-  invoices          StudentInvoice[]
-  invoiceItems      InvoiceItem[]
-  payments          Payment[]
+  feeCategories      FeeCategory[]
+  feeStructures      FeeStructure[]
+  feeStructureItems  FeeStructureItem[]
+  invoices           StudentInvoice[]
+  invoiceItems       InvoiceItem[]
+  payments           Payment[]
   paymentAllocations PaymentAllocation[]
-  paymentReversals  PaymentReversal[]
+  paymentReversals   PaymentReversal[]
 
-  subscription SchoolSubscription?
+  subscription         SchoolSubscription?
+  subscriptionPayments SubscriptionPayment[]
 
   @@map("schools")
 }
@@ -143,10 +144,12 @@ model User {
   invitationsSent Invitation[]       @relation("InvitedBy")
   studentsCreated Student[]          @relation("StudentCreatedBy")
 
-  invoicesCreated StudentInvoice[] @relation("InvoiceCreatedBy")
-  invoicesVoided  StudentInvoice[] @relation("InvoiceVoidedBy")
-  paymentsRecorded Payment[]        @relation("PaymentRecordedBy")
-  paymentReversals PaymentReversal[] @relation("PaymentReversedBy")
+  invoicesCreated              StudentInvoice[]      @relation("InvoiceCreatedBy")
+  invoicesVoided               StudentInvoice[]      @relation("InvoiceVoidedBy")
+  paymentsRecorded             Payment[]             @relation("PaymentRecordedBy")
+  paymentReversals             PaymentReversal[]     @relation("PaymentReversedBy")
+  subscriptionPaymentsRecorded SubscriptionPayment[] @relation("SubscriptionPaymentRecordedBy")
+  subscriptionPaymentsReversed SubscriptionPayment[] @relation("SubscriptionPaymentReversedBy")
 
   @@map("users")
 }
@@ -670,12 +673,12 @@ model StudentInvoice {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  school       School        @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  student      Student       @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: Restrict)
-  feeStructure FeeStructure? @relation(fields: [schoolId, feeStructureId], references: [schoolId, id], onDelete: Restrict)
-  academicTerm AcademicTerm? @relation(fields: [schoolId, academicTermId], references: [schoolId, id], onDelete: Restrict)
-  createdBy    User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  voidedBy     User?         @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  school       School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  student      Student             @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: Restrict)
+  feeStructure FeeStructure?       @relation(fields: [schoolId, feeStructureId], references: [schoolId, id], onDelete: Restrict)
+  academicTerm AcademicTerm?       @relation(fields: [schoolId, academicTermId], references: [schoolId, id], onDelete: Restrict)
+  createdBy    User                @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy     User?               @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
   items        InvoiceItem[]
   allocations  PaymentAllocation[]
 
@@ -818,6 +821,7 @@ model Plan {
   updatedAt DateTime @updatedAt
 
   subscriptions SchoolSubscription[]
+  payments      SubscriptionPayment[]
 
   @@map("plans")
 }
@@ -842,4 +846,48 @@ model SchoolSubscription {
 
   @@index([currentPeriodEnd])
   @@map("school_subscriptions")
+}
+
+/// Money a school paid IFALI for its subscription, recorded by hand by IFALI staff (Phase 11c).
+/// Each payment moves the subscription end date forward by whole billing periods of the plan.
+/// Never deleted: a mistake is reversed (the row is kept and marked), which puts the end date back.
+model SubscriptionPayment {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  schoolId          String        @db.Uuid
+  /// e.g. SUB-000042, unique across IFALI (numbered by a database sequence).
+  receiptNumber     String        @unique
+  /// The plan paid for, as it was at the time (its name and price may change later).
+  planId            String        @db.Uuid
+  planName          String
+  /// How many billing periods of the plan this pays for (1 to 6).
+  periods           Int
+  /// In whole pesewas. Usually the plan price times periods, but IFALI may agree a discount.
+  amount            Int
+  currency          String        @default("GHS")
+  method            PaymentMethod
+  /// Mobile money / bank / cheque reference, stored upper-case without spaces.
+  reference         String?
+  paidOn            DateTime      @db.Date
+  note              String?
+  /// The subscription end date before and after this payment.
+  previousPeriodEnd DateTime
+  newPeriodEnd      DateTime
+  /// Sent by the form; the same key twice means a double-click, not a second payment.
+  idempotencyKey    String        @unique
+  recordedById      String        @db.Uuid
+  createdAt         DateTime      @default(now())
+
+  reversedAt     DateTime?
+  reversedById   String?   @db.Uuid
+  reversalReason String?
+
+  school     School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  plan       Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  recordedBy User   @relation("SubscriptionPaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  reversedBy User?  @relation("SubscriptionPaymentReversedBy", fields: [reversedById], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, createdAt])
+  @@index([paidOn])
+  @@index([reference])
+  @@map("subscription_payments")
 }

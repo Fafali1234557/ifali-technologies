@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { GRACE_DAYS, canMakeChanges, lockCutoff, subscriptionState } from "@/lib/subscription";
+import { GRACE_DAYS, addMonths, canMakeChanges, lockCutoff, subscriptionState } from "@/lib/subscription";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date("2026-12-06T12:00:00Z");
@@ -54,5 +54,14 @@ describe("read-only mode cannot be bypassed by a new action", () => {
       expect(name, "read-only actions are searches and lookups").toMatch(/search|open_invoices/);
     }
     expect(names.length).toBeGreaterThan(40);
+  });
+});
+
+describe("addMonths", () => {
+  it("moves by calendar months and keeps the day where it exists", () => {
+    expect(addMonths(new Date("2026-01-15T10:00:00Z"), 4).toISOString()).toBe("2026-05-15T10:00:00.000Z");
+    expect(addMonths(new Date("2026-11-30T00:00:00Z"), 3).toISOString()).toBe("2027-02-28T00:00:00.000Z");
+    expect(addMonths(new Date("2027-12-31T00:00:00Z"), 2).toISOString()).toBe("2028-02-29T00:00:00.000Z");
+    expect(addMonths(new Date("2026-03-31T00:00:00Z"), 12).toISOString()).toBe("2027-03-31T00:00:00.000Z");
   });
 });

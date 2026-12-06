@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 11b (plans, trials, subscriptions and the student limit) complete. See
+**Current stage:** Phase 11 (IFALI platform: schools, plans, subscriptions and subscription payments) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -94,12 +94,24 @@ IFALI staff manage schools at **/platform**. Sign in as a platform admin and you
 - **Each school's subscription** (on its page): the plan, free trial or paid, the end date, and
   current students out of the limit. **Change plan** takes effect at once. **Give more days** adds
   days (a longer trial, or goodwill) with a reason; if the end date has passed, the days count from
-  today. Recording payments comes in Phase 11c.
+  today.
+- **Record payment** (on the school's page): when a school pays IFALI, enter how many billing
+  periods it covers (1 to 6), the amount received (filled in from the plan price; change it if you
+  agreed a discount), how it was paid, the reference (needed for mobile money, bank and cheque) and
+  the date. The end date moves forward by that many periods of the plan, counted from the current end
+  date, or from today if that has passed. The first payment ends the free trial. Each payment gets a
+  number such as SUB-000001, and the form shows the new end date before you save. A reference can't
+  be recorded twice, and pressing Save twice records it once.
+- **Reverse** (on the latest payment only): for a payment recorded by mistake, with a reason. It is
+  kept in the history, marked reversed, and the end date goes back. If days were given since, it
+  can't be reversed automatically; fix the date with **Give more days** instead.
+- **Payments** (menu): every school's payments to IFALI, newest first, with this month's total.
+  School admins see their own payments to IFALI on **School settings**.
 - **When the end date passes:** for 14 days the school is **read-only**: everyone can still sign in
   and see everything, but every change is refused with a message to contact IFALI, and staff see a
   notice at the top of every page. After those 14 days the school is **locked**: nobody can sign in
-  and its invitation links stop working. Nothing is ever deleted; giving days (or, in 11c, recording
-  a payment) brings everything back at once. School admins also see a notice when their trial or
+  and its invitation links stop working. Nothing is ever deleted; giving days or recording a payment
+  brings everything back at once. School admins also see a notice when their trial or
   subscription ends within 14 days, and their plan on **School settings**. Parents never see billing notices.
 - **Student limit:** counts *admitted* students. Applications are always allowed; admitting one more
   than the plan allows is refused, with a message. Withdrawing a student who has left frees a place.

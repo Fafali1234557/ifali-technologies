@@ -20,8 +20,11 @@ import {
 import { SUBSCRIPTION_STATE_LABELS } from "@/lib/subscription";
 import { formatInstant } from "@/lib/dates";
 import type { AuditAction } from "@/server/audit/audit";
-import { loadPlatformPlans, loadPlatformSchool } from "@/server/data/platform";
+import { loadPlatformPayments, loadPlatformPlans, loadPlatformSchool } from "@/server/data/platform";
 import type { PlatformSchoolDetail } from "@/server/services/platform";
+import { todayIn } from "@/server/services/sequences";
+import { SubscriptionPaymentsTable } from "@/features/platform/components/subscription-payments-table";
+import { RecordSubscriptionPaymentButton } from "@/features/platform/components/subscription-payment-dialogs";
 
 export const metadata: Metadata = { title: "School · IFALI platform" };
 
@@ -35,6 +38,7 @@ export default function PlatformSchoolPage({ params }: PageProps<"/platform/scho
 
 async function SchoolDetail({ params }: { params: Promise<{ schoolId: string }> }) {
   const school = await loadPlatformSchool((await params).schoolId);
+  const payments = await loadPlatformPayments(school.id);
   const plans = (await loadPlatformPlans()).filter((p) => p.isActive).map((p) => ({ id: p.id, label: planOptionLabel(p) }));
   const status = SCHOOL_STATUS_LABELS[school.status] ?? {
     label: school.status,
@@ -65,6 +69,16 @@ async function SchoolDetail({ params }: { params: Promise<{ schoolId: string }> 
       )}
 
       <SubscriptionCard school={school} plans={plans} />
+
+      {school.subscription && (
+        <Card>
+          <CardHeader
+            title="Payments to IFALI"
+            description="Recorded by IFALI staff. Each payment moves the end date forward. A mistake is reversed, never deleted; only the latest payment can be reversed."
+          />
+          <SubscriptionPaymentsTable payments={payments} reversibleId={payments.find((p) => !p.reversed)?.id ?? null} />
+        </Card>
+      )}
 
       <Card>
         <CardHeader title="School admins" description="The people who run this school in IFALI SMS." />
@@ -211,10 +225,20 @@ function SubscriptionCard({ school, plans }: { school: PlatformSchoolDetail; pla
           </div>
         </dl>
         <div className="flex flex-wrap gap-2">
+          <RecordSubscriptionPaymentButton
+            schoolId={school.id}
+            today={todayIn("Africa/Accra")}
+            plan={{ planName: sub.planName, price: sub.price, periodMonths: sub.periodMonths, countFrom: countFrom(sub.endsAt) }}
+          />
           <ChangePlanButton schoolId={school.id} currentPlanId={sub.planId} plans={plans} />
           <ExtendSubscriptionButton schoolId={school.id} />
         </div>
       </CardBody>
     </Card>
   );
+}
+
+/** Where a payment made now would start counting from: the end date, or now if that has passed. */
+function countFrom(endsAt: string): string {
+  return new Date(Math.max(new Date(endsAt).getTime(), Date.now())).toISOString();
 }

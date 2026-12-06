@@ -7,6 +7,7 @@ import type { EmailSender } from "@/server/email/email";
 import { invitationEmail } from "@/server/email/templates";
 import { NotFoundError } from "@/server/errors";
 import { assertPlatformAdmin } from "@/server/platform/access";
+import { formatMoney } from "@/lib/money";
 import { subscriptionState, type SubscriptionStateName } from "@/lib/subscription";
 import { parseIdOrNotFound } from "./ids";
 import { startTrialInTx } from "./platform-billing";
@@ -100,6 +101,9 @@ export type SubscriptionSummary = {
   planId: string;
   planName: string;
   studentLimit: number;
+  /** One billing period of the plan: its price (pesewas) and length. */
+  price: number;
+  periodMonths: number;
   isTrial: boolean;
   state: SubscriptionStateName;
   endsAt: string;
@@ -111,7 +115,7 @@ const SUBSCRIPTION_SELECT = {
   select: {
     isTrial: true,
     currentPeriodEnd: true,
-    plan: { select: { id: true, name: true, studentLimit: true } },
+    plan: { select: { id: true, name: true, studentLimit: true, price: true, periodMonths: true } },
   },
 } as const;
 
@@ -119,7 +123,7 @@ function summarize(
   sub: {
     isTrial: boolean;
     currentPeriodEnd: Date;
-    plan: { id: string; name: string; studentLimit: number };
+    plan: { id: string; name: string; studentLimit: number; price: number; periodMonths: number };
   } | null,
 ): SubscriptionSummary | null {
   const s = subscriptionState(sub);
@@ -128,6 +132,8 @@ function summarize(
     planId: sub.plan.id,
     planName: sub.plan.name,
     studentLimit: sub.plan.studentLimit,
+    price: sub.plan.price,
+    periodMonths: sub.plan.periodMonths,
     isTrial: sub.isTrial,
     state: s.state,
     endsAt: s.endsAt.toISOString(),
@@ -208,6 +214,8 @@ function historyNote(action: string, meta: Record<string, unknown>): string | nu
   if (action === "platform.subscription.started") return `${s("plan")}, ${s("trialDays")}-day free trial (until ${s("until")})`;
   if (action === "platform.subscription.plan_changed") return `${s("from")} → ${s("to")}`;
   if (action === "platform.subscription.extended") return `${s("days")} more days (now until ${s("until")})`;
+  if (action === "platform.subscription.payment_recorded") return `${s("receiptNumber")}: ${formatMoney(Number(meta.amount))} for ${s("periods")} period(s) (now until ${s("until")})`;
+  if (action === "platform.subscription.payment_reversed") return `${s("receiptNumber")} reversed (back to ${s("until")})`;
   return null;
 }
 

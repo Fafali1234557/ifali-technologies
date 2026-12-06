@@ -46,7 +46,7 @@ export function PlanSelect({
   );
 }
 
-function DialogButton({
+export function DialogButton({
   label,
   icon,
   title,
@@ -74,7 +74,7 @@ function DialogButton({
   );
 }
 
-function Actions({ onCancel, busy, label }: { onCancel: () => void; busy: boolean; label: string }) {
+export function Actions({ onCancel, busy, label }: { onCancel: () => void; busy: boolean; label: string }) {
   return (
     <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
       <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
