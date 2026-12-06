@@ -11,8 +11,23 @@ import { getServerEnv } from "@/lib/env";
  * school data must use the tenant-scoped client from src/server/tenant/scoped-db.ts.
  */
 export function createPrismaClient(connectionString: string): PrismaClient {
-  const adapter = new PrismaPg({ connectionString });
-  return new PrismaClient({ adapter });
+  // At most 10 open connections per app process (the pg default, written down so it is visible).
+  // Every school-scoped query borrows one for its whole transaction (Row-Level Security), so
+  // pages read their figures in ONE transaction (scopedRead) instead of many parallel queries.
+  const adapter = new PrismaPg({ connectionString, max: 10 });
+  return new PrismaClient({
+    adapter,
+    transactionOptions: {
+      // How long one transaction may run. Prisma's default (5 s) made a payment fail with
+      // "expired transaction" when the computer was busy (seen in the browser tests). A payment
+      // takes row locks and runs database checks, so it is slower than a read. Locks and checks
+      // still keep each save all-or-nothing.
+      timeout: 15_000,
+      // How long to wait for a free connection. Prisma's default is 2 s; 5 s rides out a short
+      // burst of page loads instead of failing it.
+      maxWait: 5_000,
+    },
+  });
 }
 
 // In development, Next.js reloads modules on every change. Keep one client on

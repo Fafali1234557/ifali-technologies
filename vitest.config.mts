@@ -11,6 +11,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Browser tests in e2e/ run with Playwright (npm run test:e2e), not Vitest.
+    exclude: ["**/node_modules/**", "e2e/**"],
     globalSetup: ["tests/support/global-setup.ts"],
     setupFiles: ["tests/support/setup-env.ts"],
     // Integration tests share one test database, so run files one at a time.

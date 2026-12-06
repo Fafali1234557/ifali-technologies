@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./src/config/security-headers";
 
 const nextConfig: NextConfig = {
+  // The Playwright test server builds into its own folder, so it can run next to `npm run dev`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Don't advertise the framework in an "X-Powered-By" header.
   poweredByHeader: false,
   async headers() {

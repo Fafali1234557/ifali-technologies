@@ -15,7 +15,7 @@ import { ROLE_LABELS } from "@/lib/labels";
 import { formatMoney } from "@/lib/money";
 import { loadAdminDashboard, loadFinanceDashboard, loadParentDashboard, loadTeacherDashboard } from "@/server/data/dashboards";
 import { loadMoneyDisplay } from "@/server/data/fees";
-import { getSchoolOverview } from "@/server/data/school-overview";
+import { getShellData } from "@/server/data/shell";
 import { can } from "@/server/permissions/guard";
 import type { MoneySummary } from "@/server/services/dashboards";
 import type { TenantContext } from "@/server/tenant/resolve";
@@ -28,10 +28,11 @@ export default function DashboardPage() {
 }
 
 async function Dashboard({ ctx }: { ctx: TenantContext }) {
-  const overview = await getSchoolOverview(ctx);
+  // The name comes from the app frame's lookup, already made once for this request.
+  const { user } = await getShellData();
   return (
     <div className="space-y-6">
-      <PageHeader title={`Welcome, ${overview.user.name}`} description={`${ctx.school.name} · ${ROLE_LABELS[ctx.role]}`} />
+      <PageHeader title={`Welcome, ${user.name}`} description={`${ctx.school.name} · ${ROLE_LABELS[ctx.role]}`} />
       {can(ctx, "dashboard.admin") && <AdminView ctx={ctx} />}
       {can(ctx, "dashboard.finance") && <FinanceView ctx={ctx} />}
       {can(ctx, "dashboard.teacher") && <TeacherView ctx={ctx} />}

@@ -201,3 +201,19 @@ export function scopedDb(db: PrismaClient, schoolId: string) {
 }
 
 export type ScopedDb = ReturnType<typeof scopedDb>;
+
+/** The client inside `scopedDb(...).$transaction(async (tx) => ...)`. */
+export type ScopedTx = Omit<ScopedDb, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
+
+/**
+ * Runs several READS for one school in a single transaction: one database connection, the role
+ * and school set once, and every figure taken from the same moment (REPEATABLE READ).
+ *
+ * Use it when a page needs many numbers at once (dashboards). Firing them in parallel instead
+ * would make each one its own small transaction on its own connection, and a few such pages at
+ * the same time can use up the connection pool. Inside, await the queries one after another:
+ * a transaction has only one connection, so Promise.all would not make it faster.
+ */
+export function scopedRead<T>(db: PrismaClient, schoolId: string, fn: (tx: ScopedTx) => Promise<T>): Promise<T> {
+  return scopedDb(db, schoolId).$transaction((tx) => fn(tx), { isolationLevel: "RepeatableRead" });
+}

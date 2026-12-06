@@ -5,7 +5,7 @@ import { writeAudit } from "@/server/audit/audit";
 import { NotFoundError } from "@/server/errors";
 import { requirePermission } from "@/server/permissions/guard";
 import type { TenantContext } from "@/server/tenant/resolve";
-import { scopedDb } from "@/server/tenant/scoped-db";
+import { scopedDb, scopedRead } from "@/server/tenant/scoped-db";
 import { guardDbRules, type DbRule } from "./db-errors";
 import { parseIdOrNotFound } from "./ids";
 import { fail, fromZodError, ok, type ActionResult } from "./result";
@@ -74,12 +74,12 @@ export type CurrentPeriod = { yearName: string | null; termName: string | null }
 
 /** The current year and term names, for the top bar and dashboards. Not permission-gated: just names. */
 export async function getCurrentPeriod(db: PrismaClient, schoolId: string): Promise<CurrentPeriod> {
-  const sdb = scopedDb(db, schoolId);
-  const [year, term] = await Promise.all([
-    sdb.academicYear.findFirst({ where: { schoolId, isCurrent: true }, select: { name: true } }),
-    sdb.academicTerm.findFirst({ where: { schoolId, isCurrent: true }, select: { name: true } }),
-  ]);
-  return { yearName: year?.name ?? null, termName: term?.name ?? null };
+  // Runs on every page (top bar): one transaction, one connection.
+  return scopedRead(db, schoolId, async (tx) => {
+    const year = await tx.academicYear.findFirst({ where: { schoolId, isCurrent: true }, select: { name: true } });
+    const term = await tx.academicTerm.findFirst({ where: { schoolId, isCurrent: true }, select: { name: true } });
+    return { yearName: year?.name ?? null, termName: term?.name ?? null };
+  });
 }
 
 // ── Error translation ───────────────────────────────────────────

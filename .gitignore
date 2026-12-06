@@ -48,3 +48,13 @@ next-env.d.ts
 
 # uploaded files in local development storage
 /storage/
+
+# Playwright (browser tests)
+/.next-e2e/
+/e2e/.data/
+/playwright-report/
+/test-results/
+
+# database backups (contain personal data)
+/backups/
+/.next-build/

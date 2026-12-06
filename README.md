@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 10 (security hardening) in progress: Row-Level Security, security headers, sign-in limits and the audit log page done. See
+**Current stage:** Phase 10 (security hardening) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -50,12 +50,15 @@ for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 | `npm run db:up` | Starts the local PostgreSQL database in Docker |
 | `npm run dev` | Runs the app at http://localhost:3000 |
 | `npm test` | Runs all automated tests (uses the separate test database) |
+| `npm run test:e2e` | Clicks through the app in a real browser as each role (Playwright; starts its own copy on port 3100 with the test database). First time only: `npx playwright install chromium` |
 | `npm run lint` | Checks code for mistakes and broken rules |
 | `npm run typecheck` | Checks TypeScript types |
 | `npm run build` | Builds the production version |
 | `npm run db:migrate` | Applies database changes (after editing `prisma/schema.prisma`) |
 | `npm run db:studio` | Opens a browser view of the database (development only) |
 | `npm run db:down` | Stops the database (your data is kept) |
+| `powershell -File scripts\backup-db.ps1` | Saves a backup of your local database to `backups\` (see docs/backup-and-restore.md) |
+| `powershell -File scripts\restore-db.ps1 -File <backup>` | Restores a backup into a new database to check it |
 
 ## Demo accounts (development only)
 
@@ -199,6 +202,16 @@ are archived, never deleted. Each class page lists its current students (the ros
   production) always use HTTPS. They are set in `src/config/security-headers.ts`. If you add an
   outside service the browser must reach (for example a payment page), it has to be allowed
   there.
+
+## Backups and data protection
+
+- **Backups:** docs/backup-and-restore.md is the plan: what is backed up, the targets, the
+  monthly restore drill, and the steps after a problem. The local scripts are tested; the
+  production part waits for the hosting decision.
+- **Ghana Data Protection Act, 2012 (Act 843):** docs/act-843-checklist.md lists what the
+  software already does and what IFALI must still do as a business (registering with the Data
+  Protection Commission, agreements with schools, a privacy notice, a lawyer's review). It is a
+  working checklist, **not** a claim of compliance.
 
 ## Uploaded files
 
