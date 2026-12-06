@@ -122,6 +122,26 @@ async function main() {
   const staff = await upsertUserWithPassword(platformAdmin.name, platformAdmin.email, passwordHash);
   await db.user.update({ where: { id: staff.id }, data: { platformRole: "PLATFORM_ADMIN" } });
   console.log("[seed] 1 IFALI platform admin (no school access)");
+
+  // Demo plans with made-up prices (development only; real prices are entered by IFALI).
+  const day = 24 * 60 * 60 * 1000;
+  const plans = [
+    { name: "Starter (demo)", description: "Demo plan for small schools", studentLimit: 150, price: 150000, periodMonths: 4 },
+    { name: "Standard (demo)", description: "Demo plan for most schools", studentLimit: 500, price: 300000, periodMonths: 4 },
+  ];
+  const planIds: string[] = [];
+  for (const p of plans) {
+    planIds.push((await db.plan.upsert({ where: { name: p.name }, update: p, create: p })).id);
+  }
+  // School A: on a free trial ending soon (shows the trial notice). School B: paid for 90 days.
+  const subs = [
+    { schoolId: schoolIds[0]!, planId: planIds[0]!, isTrial: true, currentPeriodEnd: new Date(Date.now() + 10 * day) },
+    { schoolId: schoolIds[1]!, planId: planIds[1]!, isTrial: false, currentPeriodEnd: new Date(Date.now() + 90 * day) },
+  ];
+  for (const s of subs) {
+    await db.schoolSubscription.upsert({ where: { schoolId: s.schoolId }, update: s, create: s });
+  }
+  console.log("[seed] 2 demo plans; Demo School A on a trial, Demo School B paid");
   console.log("[seed] Done. Sign in with any demo email and the SEED_DEMO_PASSWORD from .env.");
 }
 

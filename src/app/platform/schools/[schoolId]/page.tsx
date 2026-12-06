@@ -10,10 +10,18 @@ import { PageHeader } from "@/components/ui/page-header";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { AUDIT_ACTION_LABELS } from "@/features/audit/labels";
 import { ResendAdminInviteButton, SchoolStatusActions } from "@/features/platform/components/school-actions";
-import { SCHOOL_STATUS_LABELS, platformDate } from "@/features/platform/labels";
+import { SCHOOL_STATUS_LABELS, SUBSCRIPTION_TONES, planOptionLabel, platformDate } from "@/features/platform/labels";
+import {
+  ChangePlanButton,
+  ExtendSubscriptionButton,
+  StartSubscriptionButton,
+  type PlanOption,
+} from "@/features/platform/components/subscription-dialogs";
+import { SUBSCRIPTION_STATE_LABELS } from "@/lib/subscription";
 import { formatInstant } from "@/lib/dates";
 import type { AuditAction } from "@/server/audit/audit";
-import { loadPlatformSchool } from "@/server/data/platform";
+import { loadPlatformPlans, loadPlatformSchool } from "@/server/data/platform";
+import type { PlatformSchoolDetail } from "@/server/services/platform";
 
 export const metadata: Metadata = { title: "School · IFALI platform" };
 
@@ -27,7 +35,11 @@ export default function PlatformSchoolPage({ params }: PageProps<"/platform/scho
 
 async function SchoolDetail({ params }: { params: Promise<{ schoolId: string }> }) {
   const school = await loadPlatformSchool((await params).schoolId);
-  const status = SCHOOL_STATUS_LABELS[school.status] ?? { label: school.status, tone: "neutral" as const };
+  const plans = (await loadPlatformPlans()).filter((p) => p.isActive).map((p) => ({ id: p.id, label: planOptionLabel(p) }));
+  const status = SCHOOL_STATUS_LABELS[school.status] ?? {
+    label: school.status,
+    tone: "neutral" as const,
+  };
   const actionLabel = (a: string) => AUDIT_ACTION_LABELS[a as AuditAction] ?? a;
 
   return (
@@ -52,6 +64,8 @@ async function SchoolDetail({ params }: { params: Promise<{ schoolId: string }> 
         </Alert>
       )}
 
+      <SubscriptionCard school={school} plans={plans} />
+
       <Card>
         <CardHeader title="School admins" description="The people who run this school in IFALI SMS." />
         {school.admins.length === 0 ? (
@@ -73,7 +87,13 @@ async function SchoolDetail({ params }: { params: Promise<{ schoolId: string }> 
                   <TR key={a.email}>
                     <TD className="font-medium text-slate-900">{a.name}</TD>
                     <TD>{a.email}</TD>
-                    <TD>{a.status === "ACTIVE" ? <Badge tone="success">Active</Badge> : <Badge tone="danger">{a.status === "SUSPENDED" ? "Suspended" : "Not active"}</Badge>}</TD>
+                    <TD>
+                      {a.status === "ACTIVE" ? (
+                        <Badge tone="success">Active</Badge>
+                      ) : (
+                        <Badge tone="danger">{a.status === "SUSPENDED" ? "Suspended" : "Not active"}</Badge>
+                      )}
+                    </TD>
                   </TR>
                 ))}
               </TBody>
@@ -107,9 +127,7 @@ async function SchoolDetail({ params }: { params: Promise<{ schoolId: string }> 
                         <span className="text-slate-600">Valid until {platformDate.format(new Date(i.expiresAt))}</span>
                       )}
                     </TD>
-                    <TD className="text-right">
-                      {school.status === "ACTIVE" && <ResendAdminInviteButton invitationId={i.id} email={i.email} />}
-                    </TD>
+                    <TD className="text-right">{school.status === "ACTIVE" && <ResendAdminInviteButton invitationId={i.id} email={i.email} />}</TD>
                   </TR>
                 ))}
               </TBody>
@@ -132,6 +150,7 @@ async function SchoolDetail({ params }: { params: Promise<{ schoolId: string }> 
                     {formatInstant(new Date(h.at), "Africa/Accra", "dd/MM/yyyy")}
                     {h.by && ` · ${h.by}`}
                   </p>
+                  {h.note && <p className="text-slate-600">{h.note}</p>}
                   {h.reason && <p className="text-slate-600">Reason: {h.reason}</p>}
                 </li>
               ))}
@@ -140,5 +159,62 @@ async function SchoolDetail({ params }: { params: Promise<{ schoolId: string }> 
         </CardBody>
       </Card>
     </div>
+  );
+}
+
+function SubscriptionCard({ school, plans }: { school: PlatformSchoolDetail; plans: PlanOption[] }) {
+  const sub = school.subscription;
+  const day = (iso: string) => platformDate.format(new Date(iso));
+  if (!sub) {
+    return (
+      <Card>
+        <CardHeader title="Subscription" description="This school was set up before plans existed, so it has no limits yet." />
+        <CardBody>
+          <StartSubscriptionButton schoolId={school.id} plans={plans} />
+        </CardBody>
+      </Card>
+    );
+  }
+  const full = school.currentStudents >= sub.studentLimit;
+  const explain: Record<typeof sub.state, string> = {
+    TRIAL: `Free trial until ${day(sub.endsAt)} (${sub.daysLeft} day${sub.daysLeft === 1 ? "" : "s"} left).`,
+    ACTIVE: `Paid until ${day(sub.endsAt)} (${sub.daysLeft} day${sub.daysLeft === 1 ? "" : "s"} left).`,
+    GRACE: `Ended ${day(sub.endsAt)}. Read-only until ${day(sub.graceEndsAt)}, then locked.`,
+    LOCKED: `Ended ${day(sub.endsAt)}. Locked since ${day(sub.graceEndsAt)}: nobody can sign in until it is renewed. No data is deleted.`,
+  };
+  return (
+    <Card>
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            Subscription <Badge tone={SUBSCRIPTION_TONES[sub.state]}>{SUBSCRIPTION_STATE_LABELS[sub.state]}</Badge>
+          </span>
+        }
+        description={explain[sub.state]}
+      />
+      <CardBody className="space-y-4">
+        <dl className="grid gap-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-slate-500">Plan</dt>
+            <dd className="font-medium text-slate-900">{sub.planName}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">Current students</dt>
+            <dd className="font-medium text-slate-900">
+              {school.currentStudents.toLocaleString("en-US")} of {sub.studentLimit.toLocaleString("en-US")}
+              {full && (
+                <span className="ml-2">
+                  <Badge tone="warning">Limit reached</Badge>
+                </span>
+              )}
+            </dd>
+          </div>
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          <ChangePlanButton schoolId={school.id} currentPlanId={sub.planId} plans={plans} />
+          <ExtendSubscriptionButton schoolId={school.id} />
+        </div>
+      </CardBody>
+    </Card>
   );
 }

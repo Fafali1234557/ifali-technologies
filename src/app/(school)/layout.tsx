@@ -6,7 +6,8 @@ import { SchoolBrand } from "@/components/layout/school-brand";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { UserMenu } from "@/components/layout/user-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getShellData } from "@/server/data/shell";
+import { Alert } from "@/components/ui/alert";
+import { getShellData, getSubscriptionNotice } from "@/server/data/shell";
 
 /**
  * The frame around every signed-in page: sidebar (desktop), top bar, mobile menu.
@@ -40,7 +41,12 @@ export default function SchoolLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:p-0">
-          <div className="mx-auto w-full max-w-6xl">{children}</div>
+          <div className="mx-auto w-full max-w-6xl">
+            <Suspense fallback={null}>
+              <SubscriptionBanner />
+            </Suspense>
+            {children}
+          </div>
         </main>
       </div>
     </div>
@@ -126,6 +132,19 @@ function TopbarSkeleton() {
     <div className="ml-auto flex items-center gap-2">
       <Skeleton className="size-8 rounded-full" />
       <Skeleton className="hidden h-4 w-28 sm:block" />
+    </div>
+  );
+}
+
+/** Trial ending, or read-only after the subscription ended (see getSubscriptionNotice). */
+async function SubscriptionBanner() {
+  const notice = await getSubscriptionNotice();
+  if (!notice) return null;
+  return (
+    <div className="mb-6 print:hidden">
+      <Alert tone={notice.tone} title={notice.title}>
+        {notice.text}
+      </Alert>
     </div>
   );
 }

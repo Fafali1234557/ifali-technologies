@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { NotFoundError } from "@/server/errors";
 import { requirePlatformAdmin } from "@/server/platform/guard";
 import { getSchoolDetail, listSchools } from "@/server/services/platform";
+import { listPlans } from "@/server/services/platform-billing";
 
 /** Page loaders for /platform. Each one checks the platform admin first. */
 
@@ -24,4 +25,9 @@ export async function loadPlatformSchool(schoolId: string) {
 
 export async function loadPlatformActor() {
   return requirePlatformAdmin("/platform");
+}
+
+export async function loadPlatformPlans() {
+  const actor = await requirePlatformAdmin("/platform/plans");
+  return listPlans(db, actor.userId);
 }

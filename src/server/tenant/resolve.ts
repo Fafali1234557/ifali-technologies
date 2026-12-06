@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { lockCutoff } from "@/lib/subscription";
 import type { SchoolRole } from "@/generated/prisma/enums";
 
 /**
@@ -40,7 +41,8 @@ export type TenantResolution =
 /**
  * Works out which school membership a signed-in user is acting through.
  *
- * Only memberships that are ACTIVE, at a school that is ACTIVE, count.
+ * Only memberships that are ACTIVE, at a school that is ACTIVE and not locked for an
+ * ended subscription (see src/lib/subscription.ts), count.
  * 1. If the session names a membership and it is one of those, use it.
  * 2. Otherwise, if the user has exactly one, use it.
  * 3. If they have several, they must choose.
@@ -57,7 +59,11 @@ export async function resolveTenant(
     where: {
       userId: input.userId,
       status: "ACTIVE",
-      school: { status: "ACTIVE" },
+      // An active school whose subscription has not run out past its read-only grace period.
+      school: {
+        status: "ACTIVE",
+        OR: [{ subscription: { is: null } }, { subscription: { is: { currentPeriodEnd: { gt: lockCutoff() } } } }],
+      },
     },
     select: {
       id: true,

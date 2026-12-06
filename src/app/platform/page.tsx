@@ -9,7 +9,8 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
-import { SCHOOL_STATUS_LABELS, platformDate } from "@/features/platform/labels";
+import { SCHOOL_STATUS_LABELS, SUBSCRIPTION_TONES, platformDate } from "@/features/platform/labels";
+import { SUBSCRIPTION_STATE_LABELS } from "@/lib/subscription";
 import { loadPlatformSchools } from "@/server/data/platform";
 import type { PlatformSchoolRow } from "@/server/services/platform";
 
@@ -53,13 +54,18 @@ function SchoolList({ schools }: { schools: PlatformSchoolRow[] }) {
             <TR>
               <TH>School</TH>
               <TH>Status</TH>
+              <TH>Subscription</TH>
+              <TH>Students</TH>
               <TH>School admins</TH>
               <TH>Added</TH>
             </TR>
           </THead>
           <TBody>
             {schools.map((s) => {
-              const status = SCHOOL_STATUS_LABELS[s.status] ?? { label: s.status, tone: "neutral" as const };
+              const status = SCHOOL_STATUS_LABELS[s.status] ?? {
+                label: s.status,
+                tone: "neutral" as const,
+              };
               return (
                 <TR key={s.id}>
                   <TD>
@@ -69,6 +75,26 @@ function SchoolList({ schools }: { schools: PlatformSchoolRow[] }) {
                   </TD>
                   <TD>
                     <Badge tone={status.tone}>{status.label}</Badge>
+                  </TD>
+                  <TD>
+                    {s.subscription ? (
+                      <span className="flex flex-col gap-0.5">
+                        <span className="flex items-center gap-2">
+                          {s.subscription.planName}
+                          <Badge tone={SUBSCRIPTION_TONES[s.subscription.state]}>{SUBSCRIPTION_STATE_LABELS[s.subscription.state]}</Badge>
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {s.subscription.state === "GRACE" || s.subscription.state === "LOCKED" ? "Ended" : "Until"}{" "}
+                          {platformDate.format(new Date(s.subscription.endsAt))}
+                        </span>
+                      </span>
+                    ) : (
+                      <Badge tone="warning">No plan</Badge>
+                    )}
+                  </TD>
+                  <TD>
+                    {s.currentStudents.toLocaleString("en-US")}
+                    {s.subscription && <span className="text-slate-500"> of {s.subscription.studentLimit.toLocaleString("en-US")}</span>}
                   </TD>
                   <TD>
                     {s.activeAdmins > 0 ? (

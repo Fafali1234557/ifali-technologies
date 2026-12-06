@@ -20,6 +20,7 @@ import { fromDbDate, toDbDate } from "./academic-calendar";
 import { guardDbRules, type DbRule } from "./db-errors";
 import { parseIdOrNotFound } from "./ids";
 import { nextSequenceValue, todayIn } from "./sequences";
+import { studentLimitProblem } from "./subscription-access";
 import { fail, fromZodError, ok, type ActionResult } from "./result";
 
 /**
@@ -443,6 +444,11 @@ export async function createAdmission(
 
   return guarded(() =>
     scopedDb(db, ctx.schoolId).$transaction(async (tx) => {
+      if (admitNow) {
+        // Applications are always welcome; only admitting counts towards the plan's limit.
+        const overLimit = await studentLimitProblem(tx, ctx.schoolId);
+        if (overLimit) return fail(overLimit);
+      }
       const today = await schoolToday(tx, ctx.schoolId);
       const admissionNumber = await nextAdmissionNumber(tx, ctx.schoolId, Number(student.admissionDate.slice(0, 4)));
       const created = await tx.student.create({
@@ -546,6 +552,10 @@ export async function changeAdmissionStatus(db: PrismaClient, ctx: TenantContext
         return fail("This status change isn't allowed. Refresh the page and try again.");
       }
       if (classId && status !== "ADMITTED") return classError("Only admitted students can be placed in a class.");
+      if (status === "ADMITTED") {
+        const overLimit = await studentLimitProblem(tx, ctx.schoolId);
+        if (overLimit) return fail(overLimit);
+      }
 
       const today = await schoolToday(tx, ctx.schoolId);
       if (student.admissionStatus === "ADMITTED") {

@@ -7,7 +7,9 @@ import type { EmailSender } from "@/server/email/email";
 import { invitationEmail } from "@/server/email/templates";
 import { NotFoundError } from "@/server/errors";
 import { assertPlatformAdmin } from "@/server/platform/access";
+import { subscriptionState, type SubscriptionStateName } from "@/lib/subscription";
 import { parseIdOrNotFound } from "./ids";
+import { startTrialInTx } from "./platform-billing";
 import { INVITE_TTL_DAYS, MAX_SENDS_PER_INVITE, inviteUrl, newInviteToken } from "./invitations";
 import { fail, fromZodError, ok, type ActionResult } from "./result";
 
@@ -68,7 +70,12 @@ async function sendAdminInvite(
 async function freeSlug(db: PrismaClient, name: string): Promise<string> {
   const base = slugify(name);
   const taken = new Set(
-    (await db.school.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } })).map((s) => s.slug),
+    (
+      await db.school.findMany({
+        where: { slug: { startsWith: base } },
+        select: { slug: true },
+      })
+    ).map((s) => s.slug),
   );
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
@@ -84,6 +91,53 @@ export type PlatformSchoolRow = {
   activeAdmins: number;
   /** Email of an open first-admin invitation, if nobody has joined yet. */
   pendingAdminEmail: string | null;
+  /** How many students are admitted now (a number only, for the plan's limit). */
+  currentStudents: number;
+  subscription: SubscriptionSummary | null;
+};
+
+export type SubscriptionSummary = {
+  planId: string;
+  planName: string;
+  studentLimit: number;
+  isTrial: boolean;
+  state: SubscriptionStateName;
+  endsAt: string;
+  graceEndsAt: string;
+  daysLeft: number;
+};
+
+const SUBSCRIPTION_SELECT = {
+  select: {
+    isTrial: true,
+    currentPeriodEnd: true,
+    plan: { select: { id: true, name: true, studentLimit: true } },
+  },
+} as const;
+
+function summarize(
+  sub: {
+    isTrial: boolean;
+    currentPeriodEnd: Date;
+    plan: { id: string; name: string; studentLimit: number };
+  } | null,
+): SubscriptionSummary | null {
+  const s = subscriptionState(sub);
+  if (!sub || !s) return null;
+  return {
+    planId: sub.plan.id,
+    planName: sub.plan.name,
+    studentLimit: sub.plan.studentLimit,
+    isTrial: sub.isTrial,
+    state: s.state,
+    endsAt: s.endsAt.toISOString(),
+    graceEndsAt: s.graceEndsAt.toISOString(),
+    daysLeft: s.daysLeft,
+  };
+}
+
+const ADMITTED_COUNT = {
+  students: { where: { admissionStatus: "ADMITTED" as const } },
 };
 
 export async function listSchools(db: PrismaClient, actorUserId: string): Promise<PlatformSchoolRow[]> {
@@ -95,13 +149,19 @@ export async function listSchools(db: PrismaClient, actorUserId: string): Promis
       name: true,
       status: true,
       createdAt: true,
-      _count: { select: { memberships: { where: { role: "SCHOOL_ADMIN", status: "ACTIVE" } } } },
+      _count: {
+        select: {
+          memberships: { where: { role: "SCHOOL_ADMIN", status: "ACTIVE" } },
+          ...ADMITTED_COUNT,
+        },
+      },
       invitations: {
         where: { role: "SCHOOL_ADMIN", status: "PENDING" },
         orderBy: { createdAt: "desc" },
         take: 1,
         select: { email: true },
       },
+      subscription: SUBSCRIPTION_SELECT,
     },
   });
   return schools.map((s) => ({
@@ -111,6 +171,8 @@ export async function listSchools(db: PrismaClient, actorUserId: string): Promis
     createdAt: s.createdAt.toISOString(),
     activeAdmins: s._count.memberships,
     pendingAdminEmail: s.invitations[0]?.email ?? null,
+    currentStudents: s._count.students,
+    subscription: summarize(s.subscription),
   }));
 }
 
@@ -121,10 +183,33 @@ export type PlatformSchoolDetail = {
   status: SchoolStatus;
   createdAt: string;
   admins: { name: string; email: string; status: MembershipStatus }[];
-  adminInvitations: { id: string; email: string; expiresAt: string; expired: boolean; sendCount: number }[];
-  /** What IFALI has done to this school (set up, suspended, reactivated), newest first. */
-  history: { action: string; at: string; by: string | null; reason: string | null }[];
+  adminInvitations: {
+    id: string;
+    email: string;
+    expiresAt: string;
+    expired: boolean;
+    sendCount: number;
+  }[];
+  currentStudents: number;
+  subscription: SubscriptionSummary | null;
+  /** What IFALI has done to this school (set up, suspended, plan changes…), newest first. */
+  history: {
+    action: string;
+    at: string;
+    by: string | null;
+    reason: string | null;
+    note: string | null;
+  }[];
 };
+
+/** A short line about an event's details, e.g. "Starter → Standard". */
+function historyNote(action: string, meta: Record<string, unknown>): string | null {
+  const s = (k: string) => (typeof meta[k] === "string" || typeof meta[k] === "number" ? String(meta[k]) : null);
+  if (action === "platform.subscription.started") return `${s("plan")}, ${s("trialDays")}-day free trial (until ${s("until")})`;
+  if (action === "platform.subscription.plan_changed") return `${s("from")} → ${s("to")}`;
+  if (action === "platform.subscription.extended") return `${s("days")} more days (now until ${s("until")})`;
+  return null;
+}
 
 export async function getSchoolDetail(db: PrismaClient, actorUserId: string, schoolId: unknown): Promise<PlatformSchoolDetail> {
   await assertPlatformAdmin(db, actorUserId);
@@ -147,6 +232,8 @@ export async function getSchoolDetail(db: PrismaClient, actorUserId: string, sch
         orderBy: { createdAt: "desc" },
         select: { id: true, email: true, expiresAt: true, sendCount: true },
       },
+      subscription: SUBSCRIPTION_SELECT,
+      _count: { select: ADMITTED_COUNT },
     },
   });
   if (!school) throw new NotFoundError();
@@ -155,11 +242,21 @@ export async function getSchoolDetail(db: PrismaClient, actorUserId: string, sch
     where: { schoolId: id, action: { startsWith: "platform." } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 50,
-    select: { action: true, createdAt: true, actorUserId: true, metadata: true },
+    select: {
+      action: true,
+      createdAt: true,
+      actorUserId: true,
+      metadata: true,
+    },
   });
   const actorIds = [...new Set(events.map((e) => e.actorUserId).filter((x): x is string => x !== null))];
   const actors = new Map(
-    (await db.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
+    (
+      await db.user.findMany({
+        where: { id: { in: actorIds } },
+        select: { id: true, name: true },
+      })
+    ).map((u) => [u.id, u.name]),
   );
 
   const now = Date.now();
@@ -169,7 +266,11 @@ export async function getSchoolDetail(db: PrismaClient, actorUserId: string, sch
     slug: school.slug,
     status: school.status,
     createdAt: school.createdAt.toISOString(),
-    admins: school.memberships.map((m) => ({ name: m.user.name, email: m.user.email, status: m.status })),
+    admins: school.memberships.map((m) => ({
+      name: m.user.name,
+      email: m.user.email,
+      status: m.status,
+    })),
     adminInvitations: school.invitations.map((i) => ({
       id: i.id,
       email: i.email,
@@ -177,6 +278,8 @@ export async function getSchoolDetail(db: PrismaClient, actorUserId: string, sch
       expired: i.expiresAt.getTime() <= now,
       sendCount: i.sendCount,
     })),
+    currentStudents: school._count.students,
+    subscription: summarize(school.subscription),
     history: events.map((e) => {
       const meta = (e.metadata ?? {}) as Record<string, unknown>;
       return {
@@ -184,6 +287,7 @@ export async function getSchoolDetail(db: PrismaClient, actorUserId: string, sch
         at: e.createdAt.toISOString(),
         by: e.actorUserId ? (actors.get(e.actorUserId) ?? null) : null,
         reason: typeof meta.reason === "string" ? meta.reason : null,
+        note: historyNote(e.action, meta),
       };
     }),
   };
@@ -200,10 +304,16 @@ export async function createSchoolWithFirstAdmin(
   await assertPlatformAdmin(deps.db, actorUserId);
   const parsed = createSchoolSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
-  const { schoolName, adminEmail } = parsed.data;
+  const { schoolName, adminEmail, planId, trialDays } = parsed.data;
 
-  const sameName = await deps.db.school.findFirst({ where: { name: { equals: schoolName, mode: "insensitive" } }, select: { id: true } });
-  if (sameName) return fail("A school with this name already exists.", { schoolName: "Already used by another school." });
+  const sameName = await deps.db.school.findFirst({
+    where: { name: { equals: schoolName, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (sameName)
+    return fail("A school with this name already exists.", {
+      schoolName: "Already used by another school.",
+    });
 
   const { token, tokenHash } = newInviteToken();
   // Two people setting up schools with the same name at the same moment: try the next slug.
@@ -211,10 +321,9 @@ export async function createSchoolWithFirstAdmin(
     const slug = await freeSlug(deps.db, schoolName);
     try {
       const created = await deps.db.$transaction(async (tx) => {
-        const school = await tx.school.create({ data: { name: schoolName, slug }, select: { id: true, name: true } });
-        const invitation = await tx.invitation.create({
-          data: { schoolId: school.id, email: adminEmail, role: "SCHOOL_ADMIN", tokenHash, expiresAt: expiryFromNow(), invitedById: actorUserId },
-          select: { id: true, email: true },
+        const school = await tx.school.create({
+          data: { name: schoolName, slug },
+          select: { id: true, name: true },
         });
         await writeAudit(tx, {
           action: "platform.school.created",
@@ -223,6 +332,13 @@ export async function createSchoolWithFirstAdmin(
           entityType: "School",
           entityId: school.id,
           metadata: { name: school.name, slug },
+        });
+        // Every new school starts on a plan with a free trial, saved together with the school.
+        const trial = await startTrialInTx(tx, actorUserId, school.id, { planId, trialDays });
+        if (!trial.ok) throw new PlanNotOffered();
+        const invitation = await tx.invitation.create({
+          data: { schoolId: school.id, email: adminEmail, role: "SCHOOL_ADMIN", tokenHash, expiresAt: expiryFromNow(), invitedById: actorUserId },
+          select: { id: true, email: true },
         });
         await writeAudit(tx, {
           action: "user.invited",
@@ -237,6 +353,10 @@ export async function createSchoolWithFirstAdmin(
       const emailSent = await sendAdminInvite(deps, actorUserId, created.school, created.invitation, token);
       return ok({ schoolId: created.school.id, emailSent });
     } catch (error) {
+      if (error instanceof PlanNotOffered)
+        return fail("Choose a plan that is still offered.", {
+          planId: "Choose a plan.",
+        });
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") continue;
       throw error;
     }
@@ -244,18 +364,22 @@ export async function createSchoolWithFirstAdmin(
   return fail("Could not save the school just now. Please try again.");
 }
 
+class PlanNotOffered extends Error {}
+
 /** Sends the first-admin invitation again with a fresh link (older links stop working). */
-export async function resendAdminInvitation(
-  deps: Deps,
-  actorUserId: string,
-  invitationId: unknown,
-): Promise<ActionResult<{ emailSent: boolean }>> {
+export async function resendAdminInvitation(deps: Deps, actorUserId: string, invitationId: unknown): Promise<ActionResult<{ emailSent: boolean }>> {
   await assertPlatformAdmin(deps.db, actorUserId);
   const id = parseIdOrNotFound(invitationId);
   // Only school-admin invitations: IFALI does not manage a school's teachers, parents or accountants.
   const current = await deps.db.invitation.findFirst({
     where: { id, role: "SCHOOL_ADMIN" },
-    select: { id: true, email: true, status: true, sendCount: true, school: { select: { id: true, name: true, status: true } } },
+    select: {
+      id: true,
+      email: true,
+      status: true,
+      sendCount: true,
+      school: { select: { id: true, name: true, status: true } },
+    },
   });
   if (!current) throw new NotFoundError();
   if (current.status !== "PENDING") return fail("Only open invitations can be re-sent.");
@@ -268,7 +392,11 @@ export async function resendAdminInvitation(
   const updated = await deps.db.$transaction(async (tx) => {
     const result = await tx.invitation.updateMany({
       where: { id, status: "PENDING" },
-      data: { tokenHash, expiresAt: expiryFromNow(), sendCount: { increment: 1 } },
+      data: {
+        tokenHash,
+        expiresAt: expiryFromNow(),
+        sendCount: { increment: 1 },
+      },
     });
     if (result.count === 0) return false;
     await writeAudit(tx, {
@@ -282,7 +410,9 @@ export async function resendAdminInvitation(
     return true;
   });
   if (!updated) return fail("This invitation was just accepted or revoked.");
-  return ok({ emailSent: await sendAdminInvite(deps, actorUserId, current.school, current, token) });
+  return ok({
+    emailSent: await sendAdminInvite(deps, actorUserId, current.school, current, token),
+  });
 }
 
 /** Suspends a school: nobody can sign in to it until it is reactivated. No data is removed. */
@@ -310,9 +440,15 @@ async function changeStatus(
   reason: string | null,
 ): Promise<ActionResult> {
   return db.$transaction(async (tx) => {
-    const school = await tx.school.findUnique({ where: { id }, select: { id: true } });
+    const school = await tx.school.findUnique({
+      where: { id },
+      select: { id: true },
+    });
     if (!school) throw new NotFoundError();
-    const result = await tx.school.updateMany({ where: { id, status: from }, data: { status: to } });
+    const result = await tx.school.updateMany({
+      where: { id, status: from },
+      data: { status: to },
+    });
     if (result.count === 0) {
       return fail(to === "SUSPENDED" ? "Only an active school can be suspended." : "Only a suspended school can be reactivated.");
     }

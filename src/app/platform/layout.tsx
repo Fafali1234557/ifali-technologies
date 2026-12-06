@@ -35,6 +35,14 @@ async function Frame({ children }: { children: ReactNode }) {
             <ShieldCheck aria-hidden className="size-5 text-brand-500" />
             IFALI platform
           </Link>
+          <nav aria-label="Platform" className="ml-4 flex items-center gap-1 text-sm">
+            <Link href="/platform" className="rounded-md px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-100">
+              Schools
+            </Link>
+            <Link href="/platform/plans" className="rounded-md px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-100">
+              Plans
+            </Link>
+          </nav>
           <div className="ml-auto flex items-center gap-3">
             <span className="hidden text-right text-sm sm:block">
               <span className="block font-medium text-slate-900">{actor.name}</span>

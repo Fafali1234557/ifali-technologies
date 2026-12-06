@@ -74,6 +74,8 @@ model School {
   paymentAllocations PaymentAllocation[]
   paymentReversals  PaymentReversal[]
 
+  subscription SchoolSubscription?
+
   @@map("schools")
 }
 
@@ -794,4 +796,50 @@ model PaymentReversal {
 
   @@unique([schoolId, paymentId])
   @@map("payment_reversals")
+}
+
+// ─── Phase 11b: plans and subscriptions (IFALI billing) ─────────
+
+/// A price plan IFALI offers, edited by IFALI staff in the platform area. Not school data.
+/// Plans are never deleted; one no longer offered is switched off (isActive = false).
+model Plan {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  name         String  @unique
+  description  String?
+  /// The most CURRENT (admitted) students a school on this plan may have.
+  studentLimit Int
+  /// Price of one billing period, in whole pesewas (GHS 1.00 = 100).
+  price        Int
+  /// Length of one billing period in months, e.g. 4 for a term or 12 for a year.
+  periodMonths Int
+  isActive     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  subscriptions SchoolSubscription[]
+
+  @@map("plans")
+}
+
+/// Each school's subscription (at most one). Changed only by IFALI (platform area).
+/// Until currentPeriodEnd the school has full use; for 14 days after it is read-only;
+/// after that nobody can sign in to it until it is renewed. Nothing is ever deleted.
+/// A school with no subscription has no limits (only schools set up before Phase 11b).
+model SchoolSubscription {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  schoolId         String   @unique @db.Uuid
+  planId           String   @db.Uuid
+  /// True until the first subscription payment is recorded (Phase 11c).
+  isTrial          Boolean  @default(true)
+  currentPeriodEnd DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([currentPeriodEnd])
+  @@map("school_subscriptions")
 }

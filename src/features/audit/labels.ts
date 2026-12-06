@@ -68,6 +68,11 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "platform.school.reactivated": "IFALI reactivated this school",
   "platform.admin.granted": "Was made an IFALI platform admin",
   "platform.admin.revoked": "Stopped being an IFALI platform admin",
+  "platform.plan.created": "IFALI added a price plan",
+  "platform.plan.updated": "IFALI changed a price plan",
+  "platform.subscription.started": "IFALI started this school’s subscription",
+  "platform.subscription.plan_changed": "IFALI changed this school’s plan",
+  "platform.subscription.extended": "IFALI extended this school’s subscription",
 };
 
 export function auditActionLabel(action: string): string {

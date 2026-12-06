@@ -70,7 +70,12 @@ export type AuditAction =
   | "platform.school.suspended"
   | "platform.school.reactivated"
   | "platform.admin.granted"
-  | "platform.admin.revoked";
+  | "platform.admin.revoked"
+  | "platform.plan.created"
+  | "platform.plan.updated"
+  | "platform.subscription.started"
+  | "platform.subscription.plan_changed"
+  | "platform.subscription.extended";
 
 export type AuditEntry = {
   action: AuditAction;

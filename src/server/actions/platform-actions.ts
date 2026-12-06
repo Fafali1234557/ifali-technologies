@@ -6,6 +6,14 @@ import { db } from "@/server/db";
 import { getEmailSender } from "@/server/email/email";
 import { runPlatformAction } from "@/server/platform/guard";
 import { createSchoolWithFirstAdmin, reactivateSchool, resendAdminInvitation, suspendSchool } from "@/server/services/platform";
+import {
+  changeSchoolPlan,
+  createPlan,
+  extendSubscription,
+  setPlanActive,
+  startSubscription,
+  updatePlan,
+} from "@/server/services/platform-billing";
 import type { ActionResult } from "@/server/services/result";
 
 /*
@@ -36,4 +44,30 @@ export async function suspendSchoolAction(schoolId: unknown, input: unknown) {
 
 export async function reactivateSchoolAction(schoolId: unknown) {
   return done(await runPlatformAction("platform.school.reactivate", (actor) => reactivateSchool(db, actor.userId, schoolId)));
+}
+
+// ── Plans and subscriptions (Phase 11b) ─────────────────────────
+
+export async function createPlanAction(input: unknown) {
+  return done(await runPlatformAction("platform.plan.create", (actor) => createPlan(db, actor.userId, input)));
+}
+
+export async function updatePlanAction(planId: unknown, input: unknown) {
+  return done(await runPlatformAction("platform.plan.update", (actor) => updatePlan(db, actor.userId, planId, input)));
+}
+
+export async function setPlanActiveAction(planId: unknown, active: unknown) {
+  return done(await runPlatformAction("platform.plan.active", (actor) => setPlanActive(db, actor.userId, planId, active)));
+}
+
+export async function startSubscriptionAction(schoolId: unknown, input: unknown) {
+  return done(await runPlatformAction("platform.subscription.start", (actor) => startSubscription(db, actor.userId, schoolId, input)));
+}
+
+export async function changeSchoolPlanAction(schoolId: unknown, input: unknown) {
+  return done(await runPlatformAction("platform.subscription.plan", (actor) => changeSchoolPlan(db, actor.userId, schoolId, input)));
+}
+
+export async function extendSubscriptionAction(schoolId: unknown, input: unknown) {
+  return done(await runPlatformAction("platform.subscription.extend", (actor) => extendSubscription(db, actor.userId, schoolId, input)));
 }

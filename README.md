@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 11a (IFALI platform area and school setup) complete. See
+**Current stage:** Phase 11b (plans, trials, subscriptions and the student limit) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -76,13 +76,35 @@ for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 | Both schools | Parent | parent@both-schools.ifali-demo.test |
 | (no school) | IFALI platform admin | platform@ifali-demo.test |
 
+The seed also adds two demo plans (with made-up prices) and puts Demo School A on a free trial that
+ends in 10 days, and Demo School B on a paid subscription.
+
 ## IFALI platform area (setting up schools)
 
 IFALI staff manage schools at **/platform**. Sign in as a platform admin and you land there.
 
-- **Add a school:** type its name and the email of its first school admin. The school is created
-  and that person gets an invitation email (one-time link, 7 days). They create their account and
-  set up everything else themselves. If the email doesn't arrive, press **Re-send** on the school's page.
+- **Plans** (menu: Plans): what IFALI offers. Each plan has a name, the most current students
+  allowed, a price and a billing period in months (4 for a term, 12 for a year). Changes apply at
+  once to every school on the plan. Plans are never deleted: **Stop offering** hides one from new
+  choices, and schools already on it keep it.
+- **Add a school:** type its name, the email of its first school admin, a plan and the length of the
+  free trial (30 days unless you change it). The school is created on that trial and the admin gets
+  an invitation email (one-time link, 7 days). They create their account and set up everything else
+  themselves. If the email doesn't arrive, press **Re-send** on the school's page.
+- **Each school's subscription** (on its page): the plan, free trial or paid, the end date, and
+  current students out of the limit. **Change plan** takes effect at once. **Give more days** adds
+  days (a longer trial, or goodwill) with a reason; if the end date has passed, the days count from
+  today. Recording payments comes in Phase 11c.
+- **When the end date passes:** for 14 days the school is **read-only**: everyone can still sign in
+  and see everything, but every change is refused with a message to contact IFALI, and staff see a
+  notice at the top of every page. After those 14 days the school is **locked**: nobody can sign in
+  and its invitation links stop working. Nothing is ever deleted; giving days (or, in 11c, recording
+  a payment) brings everything back at once. School admins also see a notice when their trial or
+  subscription ends within 14 days, and their plan on **School settings**. Parents never see billing notices.
+- **Student limit:** counts *admitted* students. Applications are always allowed; admitting one more
+  than the plan allows is refused, with a message. Withdrawing a student who has left frees a place.
+- Schools set up before plans existed (none in production) have no limits until you press
+  **Start a subscription** on their page; the schools list marks them "No plan".
 - **Suspend a school** (with a reason): nobody there can sign in, and its invitation links stop
   working, straight away. Nothing is deleted. **Reactivate** brings everything back as it was.
 - Everything IFALI does to a school is in the school's own **Audit log** (under "IFALI account").

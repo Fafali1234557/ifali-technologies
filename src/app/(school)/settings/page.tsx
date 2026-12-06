@@ -9,6 +9,7 @@ import { BrandColorsForm, LogoUploader } from "@/features/settings/components/br
 import { PreferencesForm } from "@/features/settings/components/preferences-form";
 import { ProfileForm } from "@/features/settings/components/profile-form";
 import { loadSchoolSettings, timeZoneOptions } from "@/server/data/settings";
+import { loadSchoolPlanSummary } from "@/server/data/shell";
 import type { TenantContext } from "@/server/tenant/resolve";
 
 export const metadata: Metadata = { title: "School settings" };
@@ -18,7 +19,7 @@ export default function SchoolSettingsPage() {
 }
 
 async function Settings({ ctx }: { ctx: TenantContext }) {
-  const s = await loadSchoolSettings(ctx);
+  const [s, plan] = [await loadSchoolSettings(ctx), await loadSchoolPlanSummary(ctx)];
 
   return (
     <div className="space-y-6">
@@ -65,6 +66,36 @@ async function Settings({ ctx }: { ctx: TenantContext }) {
           />
         </CardBody>
       </Card>
+
+      {plan && (
+        <Card>
+          <CardHeader title="Your IFALI SMS plan" description="Set by IFALI. To change plan or renew, contact IFALI." />
+          <CardBody>
+            <dl className="grid gap-4 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-slate-500">Plan</dt>
+                <dd className="font-medium text-slate-900">
+                  {plan.planName} {plan.isTrial && <span className="text-slate-500">(free trial)</span>}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Current students</dt>
+                <dd className="font-medium text-slate-900">
+                  {plan.currentStudents.toLocaleString("en-US")} of {plan.studentLimit.toLocaleString("en-US")}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">{plan.status.state === "GRACE" ? "Ended on" : "Full use until"}</dt>
+                <dd className="font-medium text-slate-900">{plan.endsOn}</dd>
+              </div>
+            </dl>
+            <p className="mt-4 text-xs text-slate-500">
+              After the end date the school is read-only for 14 days (everything can be viewed, nothing changed), then nobody can sign in until it is
+              renewed. Nothing is ever deleted. Applications don&apos;t count towards the student limit; admitted students do.
+            </p>
+          </CardBody>
+        </Card>
+      )}
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { createSchoolWithStaff, createUser } from "../support/factories";
 let staff: Awaited<ReturnType<typeof createUser>>;
 let A: Awaited<ReturnType<typeof createSchoolWithStaff>>;
 let sender: ConsoleEmailSender;
+let planId: string;
 const deps = () => ({ db, sender, baseUrl: "http://localhost:3000" });
 const tag = () => crypto.randomUUID().slice(0, 8);
 const form = { name: "Adwoa Founder", password: "a long safe password", confirmPassword: "a long safe password" };
@@ -28,7 +29,7 @@ function lastToken(): string {
 }
 
 async function newSchool(name = `Platform Test ${tag()}`, adminEmail = `founder-${tag()}@ifali-tests.test`) {
-  const r = await createSchoolWithFirstAdmin(deps(), staff.id, { schoolName: name, adminEmail });
+  const r = await createSchoolWithFirstAdmin(deps(), staff.id, { schoolName: name, adminEmail, planId, trialDays: 30 });
   if (!r.ok) throw new Error(r.error);
   return { ...r.data, name, adminEmail, token: lastToken() };
 }
@@ -37,6 +38,8 @@ beforeAll(async () => {
   staff = await createUser(db);
   await db.user.update({ where: { id: staff.id }, data: { platformRole: "PLATFORM_ADMIN" } });
   A = await createSchoolWithStaff(db);
+  const plan = await db.plan.create({ data: { name: `Platform test plan ${tag()}`, studentLimit: 100, price: 0, periodMonths: 12 } });
+  planId = plan.id;
 });
 beforeEach(() => {
   sender = new ConsoleEmailSender();
@@ -85,8 +88,8 @@ describe("setting up a school", () => {
     expect(sender.outbox[0].text).toContain("IFALI Technologies has invited you to join");
     expect(sender.outbox[0].text).toContain("school admin");
 
-    const audit = await db.auditLog.findMany({ where: { schoolId: s.schoolId }, orderBy: { createdAt: "asc" } });
-    expect(audit.map((a) => a.action)).toEqual(["platform.school.created", "user.invited"]);
+    const audit = await db.auditLog.findMany({ where: { schoolId: s.schoolId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    expect(audit.map((a) => a.action)).toEqual(["platform.school.created", "platform.subscription.started", "user.invited"]);
     expect(audit.every((a) => a.actorUserId === staff.id)).toBe(true);
   });
 
@@ -108,10 +111,10 @@ describe("setting up a school", () => {
 
   it("refuses a duplicate name and bad input, and gives similar names their own slug", async () => {
     const s = await newSchool();
-    const again = await createSchoolWithFirstAdmin(deps(), staff.id, { schoolName: s.name.toUpperCase(), adminEmail: "a@ifali-tests.test" });
+    const again = await createSchoolWithFirstAdmin(deps(), staff.id, { schoolName: s.name.toUpperCase(), adminEmail: "a@ifali-tests.test", planId, trialDays: 30 });
     expect(again).toMatchObject({ ok: false, fieldErrors: { schoolName: expect.any(String) } });
 
-    const bad = await createSchoolWithFirstAdmin(deps(), staff.id, { schoolName: "x", adminEmail: "not an email" });
+    const bad = await createSchoolWithFirstAdmin(deps(), staff.id, { schoolName: "x", adminEmail: "not an email", planId, trialDays: 30 });
     expect(bad).toMatchObject({ ok: false, fieldErrors: { schoolName: expect.any(String), adminEmail: expect.any(String) } });
 
     const similar = await newSchool(`${s.name}!`);
@@ -145,10 +148,10 @@ describe("setting up a school", () => {
 
   it("shows only what IFALI needs: no students, guardians or money", async () => {
     const detail = await getSchoolDetail(db, staff.id, A.school.id);
-    expect(Object.keys(detail).sort()).toEqual(["adminInvitations", "admins", "createdAt", "history", "id", "name", "slug", "status"]);
+    expect(Object.keys(detail).sort()).toEqual(["adminInvitations", "admins", "createdAt", "currentStudents", "history", "id", "name", "slug", "status", "subscription"]);
     expect(detail.admins).toEqual([{ name: A.members.SCHOOL_ADMIN.user.name, email: A.members.SCHOOL_ADMIN.user.email, status: "ACTIVE" }]);
     const row = (await listSchools(db, staff.id)).find((r) => r.id === A.school.id)!;
-    expect(Object.keys(row).sort()).toEqual(["activeAdmins", "createdAt", "id", "name", "pendingAdminEmail", "status"]);
+    expect(Object.keys(row).sort()).toEqual(["activeAdmins", "createdAt", "currentStudents", "id", "name", "pendingAdminEmail", "status", "subscription"]);
   });
 });
 
@@ -174,10 +177,10 @@ describe("suspending and reactivating", () => {
     expect((await lookupInvitation(db, s.token)).state).toBe("valid");
     expect(await reactivateSchool(db, staff.id, s.schoolId)).toMatchObject({ ok: false });
 
-    const actions = (await db.auditLog.findMany({ where: { schoolId: s.schoolId, action: { startsWith: "platform." } }, orderBy: { createdAt: "asc" } })).map(
+    const actions = (await db.auditLog.findMany({ where: { schoolId: s.schoolId, action: { startsWith: "platform." } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })).map(
       (a) => a.action,
     );
-    expect(actions).toEqual(["platform.school.created", "platform.school.suspended", "platform.school.reactivated"]);
+    expect(actions).toEqual(["platform.school.created", "platform.subscription.started", "platform.school.suspended", "platform.school.reactivated"]);
   });
 
   it("an unknown or malformed school id is 'not found'", async () => {

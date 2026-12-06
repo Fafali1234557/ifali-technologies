@@ -5,6 +5,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { SchoolRole } from "@/generated/prisma/enums";
 import { acceptInviteSchema, inviteSchema, tokenSchema } from "@/features/users/schemas";
 import { ROLE_LABELS } from "@/lib/labels";
+import { subscriptionState } from "@/lib/subscription";
 import { writeAudit, writeAuditSafely } from "@/server/audit/audit";
 import type { EmailSender } from "@/server/email/email";
 import { invitationEmail } from "@/server/email/templates";
@@ -260,9 +261,11 @@ export async function lookupInvitation(db: PrismaClient, token: unknown): Promis
   // Deliberately not tenant-scoped: the link itself identifies the school.
   const invitation = await db.invitation.findUnique({
     where: { tokenHash: hashToken(parsed.data) },
-    include: { school: { select: { name: true, status: true } } },
+    include: { school: { select: { name: true, status: true, subscription: { select: { isTrial: true, currentPeriodEnd: true } } } } },
   });
   if (!invitation || invitation.status === "REVOKED" || invitation.school.status !== "ACTIVE") return { state: "invalid" };
+  // A school locked because its subscription ended takes no new people until it is renewed.
+  if (subscriptionState(invitation.school.subscription)?.state === "LOCKED") return { state: "invalid" };
   if (invitation.status === "ACCEPTED") return { state: "used" };
   if (invitation.expiresAt.getTime() <= Date.now()) return { state: "expired" };
   const account = await db.user.findUnique({ where: { email: invitation.email }, select: { id: true } });

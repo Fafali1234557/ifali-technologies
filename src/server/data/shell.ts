@@ -5,8 +5,11 @@ import { ROLE_LABELS } from "@/lib/labels";
 import { db } from "@/server/db";
 import { can } from "@/server/permissions/guard";
 import { getCurrentPeriod, type CurrentPeriod } from "@/server/services/academic-calendar";
+import { getSchoolPlan } from "@/server/services/subscription-access";
 import { logoVersionFromKey } from "@/server/services/school-settings";
 import { getTenantResolution, requireTenantContext } from "@/server/tenant/context";
+import type { TenantContext } from "@/server/tenant/resolve";
+import { scopedDb } from "@/server/tenant/scoped-db";
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -52,3 +55,53 @@ export const getShellData = cache(async (): Promise<ShellData> => {
     canSwitch: (resolution && resolution.kind !== "no-access" ? resolution.choices.length : 0) > 1,
   };
 });
+
+export type SubscriptionNotice = { tone: "info" | "warning"; title: string; text: string };
+
+const noticeDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Accra" });
+
+/**
+ * A notice above every page about the school's subscription, or null:
+ * - read-only grace period: to all staff (their changes are being refused, they need to know why);
+ * - trial or paid period ending within 14 days: to school admins only.
+ * Parents never see billing notices.
+ */
+export const getSubscriptionNotice = cache(async (): Promise<SubscriptionNotice | null> => {
+  const ctx = await requireTenantContext();
+  if (ctx.role === "PARENT") return null;
+  const plan = await getSchoolPlan(db, ctx.schoolId);
+  if (!plan) return null;
+  const { state, endsAt, graceEndsAt, daysLeft } = plan.status;
+  const days = `${daysLeft} day${daysLeft === 1 ? "" : "s"}`;
+  if (state === "GRACE") {
+    return {
+      tone: "warning",
+      title: "Read-only: your school's subscription has ended",
+      text: `It ended on ${noticeDate.format(endsAt)}. You can still view everything, but changes can't be saved. On ${noticeDate.format(graceEndsAt)} sign-in to the school stops until it is renewed. Nothing is deleted. Please contact IFALI to renew.`,
+    };
+  }
+  if (ctx.role !== "SCHOOL_ADMIN" || daysLeft > 14) return null;
+  if (state === "TRIAL") {
+    return {
+      tone: "info",
+      title: `Free trial: ${days} left`,
+      text: `Your trial of the ${plan.planName} plan ends on ${noticeDate.format(endsAt)}. Contact IFALI to subscribe and keep full use.`,
+    };
+  }
+  if (state === "ACTIVE") {
+    return {
+      tone: "info",
+      title: `Subscription ends in ${days}`,
+      text: `Your ${plan.planName} subscription is paid until ${noticeDate.format(endsAt)}. Contact IFALI to renew.`,
+    };
+  }
+  return null;
+});
+
+/** The school's plan and how many of its student places are used, for the settings page. */
+export async function loadSchoolPlanSummary(ctx: TenantContext) {
+  const plan = await getSchoolPlan(db, ctx.schoolId);
+  if (!plan) return null;
+  const currentStudents = await scopedDb(db, ctx.schoolId).student.count({ where: { schoolId: ctx.schoolId, admissionStatus: "ADMITTED" } });
+  return { ...plan, currentStudents, endsOn: noticeDate.format(plan.status.endsAt), graceEndsOn: noticeDate.format(plan.status.graceEndsAt) };
+}
