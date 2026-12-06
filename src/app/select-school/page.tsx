@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ROLE_LABELS } from "@/lib/labels";
-import { getTenantResolution } from "@/server/tenant/context";
+import { getTenantResolution, redirectWithoutSchool } from "@/server/tenant/context";
 import { selectMembership } from "./actions";
 
 export const metadata: Metadata = { title: "Choose a school" };
@@ -31,7 +31,7 @@ export default function SelectSchoolPage() {
 async function Choices() {
   const resolution = await getTenantResolution();
   if (!resolution) redirect("/sign-in");
-  if (resolution.kind === "no-access") redirect("/no-access");
+  if (resolution.kind === "no-access") return redirectWithoutSchool();
 
   const currentId = resolution.kind === "ok" ? resolution.context.membershipId : null;
   const choices = resolution.choices;

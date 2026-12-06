@@ -63,6 +63,11 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "invoice.voided": "Voided an invoice",
   "payment.recorded": "Recorded a payment",
   "payment.reversed": "Reversed a payment",
+  "platform.school.created": "IFALI set up this school",
+  "platform.school.suspended": "IFALI suspended this school",
+  "platform.school.reactivated": "IFALI reactivated this school",
+  "platform.admin.granted": "Was made an IFALI platform admin",
+  "platform.admin.revoked": "Stopped being an IFALI platform admin",
 };
 
 export function auditActionLabel(action: string): string {

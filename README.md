@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 10 (security hardening) complete. See
+**Current stage:** Phase 11a (IFALI platform area and school setup) complete. See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -56,6 +56,7 @@ for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 | `npm run build` | Builds the production version |
 | `npm run db:migrate` | Applies database changes (after editing `prisma/schema.prisma`) |
 | `npm run db:studio` | Opens a browser view of the database (development only) |
+| `npm run platform:admin -- --email <email> --name "<name>"` | Makes someone an IFALI platform admin (add `--revoke` to remove it). See "IFALI platform area" |
 | `npm run db:down` | Stops the database (your data is kept) |
 | `powershell -File scripts\backup-db.ps1` | Saves a backup of your local database to `backups\` (see docs/backup-and-restore.md) |
 | `powershell -File scripts\restore-db.ps1 -File <backup>` | Restores a backup into a new database to check it |
@@ -73,6 +74,27 @@ for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 | Demo School A | Parent | parent@school-a.ifali-demo.test |
 | Demo School B | (same four roles) | admin@school-b.ifali-demo.test, etc. |
 | Both schools | Parent | parent@both-schools.ifali-demo.test |
+| (no school) | IFALI platform admin | platform@ifali-demo.test |
+
+## IFALI platform area (setting up schools)
+
+IFALI staff manage schools at **/platform**. Sign in as a platform admin and you land there.
+
+- **Add a school:** type its name and the email of its first school admin. The school is created
+  and that person gets an invitation email (one-time link, 7 days). They create their account and
+  set up everything else themselves. If the email doesn't arrive, press **Re-send** on the school's page.
+- **Suspend a school** (with a reason): nobody there can sign in, and its invitation links stop
+  working, straight away. Nothing is deleted. **Reactivate** brings everything back as it was.
+- Everything IFALI does to a school is in the school's own **Audit log** (under "IFALI account").
+- Platform admins **cannot** see any school's students, guardians, fees or payments. They only see
+  school names, status, and who the school admins are.
+- **Who is a platform admin** is set only with this command, never from inside the app, so a
+  hacked school account can never make itself IFALI staff. It is checked on every page and action:
+  ```powershell
+  npm run platform:admin -- --email you@example.com --name "Your Name"
+  ```
+  If the person has no account yet, one is made with a password nobody knows. They then use
+  **Forgot your password?** on the sign-in page to choose their own.
 
 ## Project layout
 

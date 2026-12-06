@@ -23,6 +23,8 @@ export type ShellData = {
   navigation: NavSection[];
   user: { name: string; email: string; roleLabel: string };
   canSwitch: boolean;
+  /** IFALI staff: show a link to the platform area. */
+  isPlatformAdmin: boolean;
 };
 
 /**
@@ -32,7 +34,7 @@ export type ShellData = {
 export const getShellData = cache(async (): Promise<ShellData> => {
   const ctx = await requireTenantContext();
   const [user, resolution, period] = await Promise.all([
-    db.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { name: true, email: true } }),
+    db.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { name: true, email: true, platformRole: true } }),
     getTenantResolution(),
     can(ctx, "academic.view") ? getCurrentPeriod(db, ctx.schoolId) : null,
   ]);
@@ -46,6 +48,7 @@ export const getShellData = cache(async (): Promise<ShellData> => {
     period,
     navigation: navigationFor(ctx.role, { includeDevTools: process.env.NODE_ENV === "development" }),
     user: { name: user.name, email: user.email, roleLabel: ROLE_LABELS[ctx.role] },
+    isPlatformAdmin: user.platformRole === "PLATFORM_ADMIN",
     canSwitch: (resolution && resolution.kind !== "no-access" ? resolution.choices.length : 0) > 1,
   };
 });

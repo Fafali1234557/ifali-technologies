@@ -65,7 +65,12 @@ export type AuditAction =
   | "invoice.class_issued"
   | "invoice.voided"
   | "payment.recorded"
-  | "payment.reversed";
+  | "payment.reversed"
+  | "platform.school.created"
+  | "platform.school.suspended"
+  | "platform.school.reactivated"
+  | "platform.admin.granted"
+  | "platform.admin.revoked";
 
 export type AuditEntry = {
   action: AuditAction;

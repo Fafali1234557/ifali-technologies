@@ -72,3 +72,23 @@ describe("every signed-in page is guarded on the server", () => {
     }
   });
 });
+
+describe("every IFALI platform page checks for a platform admin", () => {
+  const platformDir = path.resolve(import.meta.dirname, "../../src/app/platform");
+  const files = readdirSync(platformDir, { recursive: true, encoding: "utf8" })
+    .filter((f) => /(^|[\\/])(page|layout)\.tsx$/.test(f))
+    .map((f) => path.join(platformDir, f));
+
+  it("finds the pages", () => {
+    expect(files.length).toBeGreaterThanOrEqual(4);
+  });
+
+  for (const file of files) {
+    it(`${path.relative(platformDir, file)} loads through a platform admin check`, () => {
+      const source = readFileSync(file, "utf8");
+      // Every loader in src/server/data/platform.ts starts with requirePlatformAdmin().
+      expect(source).toMatch(/from "@\/server\/data\/platform"/);
+      expect(source).toMatch(/await loadPlatform\w+\(/);
+    });
+  }
+});

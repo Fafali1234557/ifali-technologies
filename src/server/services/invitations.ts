@@ -29,7 +29,7 @@ import { fail, fromZodError, ok, type ActionResult } from "./result";
 const MANAGE = "users.manage" as const;
 export const INVITE_TTL_DAYS = 7;
 const INVITES_PER_SCHOOL_PER_HOUR = 50;
-const MAX_SENDS_PER_INVITE = 5;
+export const MAX_SENDS_PER_INVITE = 5;
 
 export function newInviteToken(): { token: string; tokenHash: string } {
   const token = randomBytes(32).toString("base64url");

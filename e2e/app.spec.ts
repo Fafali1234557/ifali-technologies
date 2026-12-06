@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fixture, signIn } from "./fixture";
+import { fixture, signIn, submitSignIn } from "./fixture";
 
 /**
  * End-to-end checks of the most important journeys, in a real browser, as each role.
@@ -86,4 +86,45 @@ test("parent: sees their own child and fees, never another family's", async ({ p
   await expect(page.getByText("You don't have access to this page")).toBeVisible();
   await page.goto("/students");
   await expect(page.getByText("You don't have access to this page")).toBeVisible();
+});
+
+test("IFALI platform admin: lands on the platform, suspends and reactivates a school; school staff can't open it", async ({ page, browser }) => {
+  // The earlier tests used up the 5 sign-ins a minute allowed from one address (a real protection,
+  // not loosened for tests). Wait for that minute to pass.
+  test.setTimeout(180_000);
+  await page.waitForTimeout(61_000);
+
+  // A school admin is refused the platform area.
+  const other = await browser.newContext();
+  const schoolPage = await other.newPage();
+  await signIn(schoolPage, f.admin, f.password);
+  await schoolPage.goto("/platform");
+  await expect(schoolPage.getByText("Page not found")).toBeVisible();
+
+  // The platform admin has no school, so signing in leads to the platform.
+  await submitSignIn(page, f.platform, f.password);
+  await expect(page).toHaveURL(/\/platform$/);
+  await page.getByRole("link", { name: f.schoolName }).click();
+  await expect(page.getByRole("heading", { name: f.schoolName })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "School admins" })).toBeVisible();
+  // School data stays out of reach.
+  await page.goto("/students");
+  await expect(page).toHaveURL(/\/platform$/);
+
+  await page.goto(`/platform/schools/${f.schoolId}`);
+  await page.getByRole("button", { name: "Suspend school" }).click();
+  await page.getByLabel("Reason").fill("Browser test of suspending");
+  await page.getByRole("button", { name: "Suspend", exact: true }).click();
+  await expect(page.getByText("This school is suspended")).toBeVisible();
+
+  // The school's own admin is now locked out at once.
+  await schoolPage.goto("/dashboard");
+  await expect(schoolPage).toHaveURL(/\/no-access/);
+
+  await page.getByRole("button", { name: "Reactivate school" }).click();
+  await page.getByRole("button", { name: "Reactivate", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Suspend school" })).toBeVisible();
+  await schoolPage.goto("/dashboard");
+  await expect(schoolPage.getByText("Current students")).toBeVisible();
+  await other.close();
 });

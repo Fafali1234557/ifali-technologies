@@ -72,6 +72,10 @@ async function main() {
   const mine = await family("Kojo", staff.members.PARENT.membership.id, "1200");
   const theirs = await family("Adjoa", otherParent.id, "900");
 
+  // IFALI staff with no school of their own.
+  const platformUser = await createUser(db);
+  await db.user.update({ where: { id: platformUser.id }, data: { platformRole: "PLATFORM_ADMIN" } });
+
   const fixture = {
     password: TEST_PASSWORD,
     schoolName: staff.school.name,
@@ -80,6 +84,8 @@ async function main() {
     accountant: staff.members.ACCOUNTANT.user.email,
     teacher: staff.members.TEACHER.user.email,
     parent: staff.members.PARENT.user.email,
+    platform: platformUser.email,
+    schoolId: staff.school.id,
     mine,
     theirs,
   };

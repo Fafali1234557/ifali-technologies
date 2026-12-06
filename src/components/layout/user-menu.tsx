@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ChevronDown, LogOut } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, LogOut, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -13,11 +13,13 @@ export function UserMenu({
   email,
   roleLabel,
   canSwitch,
+  isPlatformAdmin = false,
 }: {
   name: string;
   email: string;
   roleLabel: string;
   canSwitch: boolean;
+  isPlatformAdmin?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -101,6 +103,11 @@ export function UserMenu({
             {canSwitch && (
               <Link href="/select-school" className={itemClass} onClick={() => setOpen(false)}>
                 <ArrowLeftRight aria-hidden className="size-4 text-slate-400" /> Switch school or role
+              </Link>
+            )}
+            {isPlatformAdmin && (
+              <Link href="/platform" className={itemClass} onClick={() => setOpen(false)}>
+                <ShieldCheck aria-hidden className="size-4 text-slate-400" /> IFALI platform
               </Link>
             )}
             <button type="button" onClick={signOut} disabled={signingOut} className={itemClass}>

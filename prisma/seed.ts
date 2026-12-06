@@ -67,6 +67,9 @@ const multiSchoolParent = {
   email: "parent@both-schools.ifali-demo.test",
 };
 
+/** IFALI staff: manages schools in /platform, and has no school of its own. */
+const platformAdmin = { name: "Ifeoma Platform Admin (IFALI Demo)", email: "platform@ifali-demo.test" };
+
 async function upsertUserWithPassword(name: string, email: string, passwordHash: string) {
   const user = await db.user.upsert({
     where: { email },
@@ -115,6 +118,10 @@ async function main() {
   const both = await upsertUserWithPassword(multiSchoolParent.name, multiSchoolParent.email, passwordHash);
   for (const schoolId of schoolIds) await ensureMembership(schoolId, both.id, "PARENT");
   console.log("[seed] 1 parent linked to both schools");
+
+  const staff = await upsertUserWithPassword(platformAdmin.name, platformAdmin.email, passwordHash);
+  await db.user.update({ where: { id: staff.id }, data: { platformRole: "PLATFORM_ADMIN" } });
+  console.log("[seed] 1 IFALI platform admin (no school access)");
   console.log("[seed] Done. Sign in with any demo email and the SEED_DEMO_PASSWORD from .env.");
 }
 

@@ -91,6 +91,7 @@ async function Topbar() {
           email={shell.user.email}
           roleLabel={shell.user.roleLabel}
           canSwitch={shell.canSwitch}
+          isPlatformAdmin={shell.isPlatformAdmin}
         />
       </div>
     </>

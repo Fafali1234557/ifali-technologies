@@ -22,6 +22,7 @@ export const AUDIT_CATEGORIES = {
   finance: { label: "Fees & payments", prefixes: ["fee.", "invoice.", "payment."] },
   settings: { label: "School settings", prefixes: ["school."] },
   email: { label: "Email problems", prefixes: ["email."] },
+  platform: { label: "IFALI account", prefixes: ["platform."] },
 } as const;
 
 export type AuditCategory = keyof typeof AUDIT_CATEGORIES;
