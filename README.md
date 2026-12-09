@@ -3,7 +3,7 @@
 IFALI School Management System: a secure, multi-school (multi-tenant) platform for
 private schools, built by IFALI Technologies.
 
-**Current stage:** Phase 11 (IFALI platform: schools, plans, subscriptions and subscription payments) complete. See
+**Current stage:** Phases 1 to 11 complete, including the finance **Reports** page (finished after Phase 11). See
 [docs/00-audit-and-architecture-proposal.md](docs/00-audit-and-architecture-proposal.md)
 for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 
@@ -233,6 +233,12 @@ are archived, never deleted. Each class page lists its current students (the ros
     payments, the most overdue invoices, and this month by payment method.
   - **Teacher:** their own classes and how many students are in each.
   - **Parent:** their children and the fees still to pay.
+- **Reports** (school admins and accountants) adds up money for a period: this month, last month,
+  the current term, the current academic year, or any dates you choose (up to 3 years). It shows
+  the total invoiced, the total received, what is still owed on those invoices and across the
+  school today, payments by method, and a month-by-month table. Invoices count by their issue
+  date and payments by the day the money was received. Voided invoices and reversed payments are
+  left out, and the page says how many there were.
 - **Giving a parent access:** first invite the parent at **Users** with the **Parent** role. Then
   open the child's page and press **Portal** next to the guardian to link that guardian to the
   parent's account. Press it again to remove access. Every link and unlink is in the audit log.
