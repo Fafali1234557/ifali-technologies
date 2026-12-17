@@ -58,8 +58,8 @@ for the full plan, and [docs/adr](docs/adr) for the key design decisions.
 | `npm run db:studio` | Opens a browser view of the database (development only) |
 | `npm run platform:admin -- --email <email> --name "<name>"` | Makes someone an IFALI platform admin (add `--revoke` to remove it). See "IFALI platform area" |
 | `npm run db:down` | Stops the database (your data is kept) |
-| `powershell -File scripts\backup-db.ps1` | Saves a backup of your local database to `backups\` (see docs/backup-and-restore.md) |
-| `powershell -File scripts\restore-db.ps1 -File <backup>` | Restores a backup into a new database to check it |
+| `powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1` | Saves a backup of your local database to `backups\` (see docs/backup-and-restore.md) |
+| `powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -File <backup>` | Restores a backup into a new database to check it |
 
 ## Demo accounts (development only)
 

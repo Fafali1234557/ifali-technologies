@@ -30,7 +30,7 @@ is where you find invitation links when testing.
 ### Daily routine
 
 1. Open **Docker Desktop** and wait until it says it is running.
-2. Start the database:
+2. Open PowerShell **in the `ifali-sms` folder** (the prompt must end with `\ifali-sms>`; if not, `cd ifali-sms`), then start the database:
    ```powershell
    npm run db:up
    ```
@@ -91,8 +91,8 @@ link in the terminal, accept it in a private window, record a payment for it, th
 | `npm run db:studio` | Opens a browser view of the database. **Look, don't edit**: editing here skips every rule and the audit log. |
 | `npm run db:migrate` | Applies database changes after the code changes `prisma/schema.prisma` |
 | `npm run db:seed` | Adds the demo schools again (development only; refuses anything not on this computer) |
-| `powershell -File scripts\backup-db.ps1` | Saves a copy of your database to `backups\` |
-| `powershell -File scripts\restore-db.ps1 -File <backup>` | Restores a copy into a **new** database, so you can check it without harming the real one |
+| `powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1` | Saves a copy of your database to `backups\` |
+| `powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -File <backup>` | Restores a copy into a **new** database, so you can check it without harming the real one |
 
 A backup you have never restored is only a hope. Practise a restore once a month. The full plan,
 including production, is in [backup-and-restore.md](backup-and-restore.md).
@@ -162,6 +162,7 @@ Schools are kept apart in **four layers**:
 
 | What you see | What to do |
 |---|---|
+| "Could not read package.json" (ENOENT) | You're in the wrong folder. Your prompt must end with `\ifali-sms>`: run `cd ifali-sms` (or `cd "C:\Users\ZBooK\Desktop\Web Development\ifali-sms"` from anywhere) |
 | "Can't reach database" / app won't start | Is Docker Desktop running? Then `npm run db:up` |
 | Port 3000 already in use | Another copy is running: close that terminal, or restart the computer |
 | A page errors after pulling new code | `npm install`, then `npm run db:migrate`, then restart `npm run dev` |

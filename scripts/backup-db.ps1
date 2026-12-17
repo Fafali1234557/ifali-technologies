@@ -2,8 +2,8 @@
   Backs up the LOCAL development database (in Docker) to a single file in .\backups.
 
   Usage (from the ifali-sms folder):
-    powershell -File scripts\backup-db.ps1                      # backs up ifali_sms_dev
-    powershell -File scripts\backup-db.ps1 -Database ifali_sms_test
+    powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1                      # backs up ifali_sms_dev
+    powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1 -Database ifali_sms_test
 
   The file is PostgreSQL's "custom" format (compressed, restorable with scripts\restore-db.ps1).
   Backups contain personal data about children and families: keep them private, never commit

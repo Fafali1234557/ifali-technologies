@@ -70,14 +70,14 @@ damaged database, and the schools' own paper or mobile money records, help re-en
 These scripts work with the PostgreSQL that runs in Docker on your computer.
 
 ```powershell
-powershell -File scripts\backup-db.ps1
+powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
 ```
 
 This saves `backups\ifali_sms_dev-<date>-<time>.dump`. The `backups` folder is git-ignored,
 because backups contain personal data.
 
 ```powershell
-powershell -File scripts\restore-db.ps1 -File backups\<file>.dump
+powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -File backups\<file>.dump
 ```
 
 This restores into a new database called `ifali_sms_restore_check` and prints what it contains.

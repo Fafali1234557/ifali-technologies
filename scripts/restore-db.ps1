@@ -3,8 +3,8 @@
   without touching your working data.
 
   Usage (from the ifali-sms folder):
-    powershell -File scripts\restore-db.ps1 -File backups\ifali_sms_dev-20261206-120000.dump
-    powershell -File scripts\restore-db.ps1 -File <file> -Target ifali_sms_restored
+    powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -File backups\ifali_sms_dev-20261206-120000.dump
+    powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -File <file> -Target ifali_sms_restored
 
   It refuses to restore over an existing database. To really replace your development data,
   restore into a new name first, check it, then point DATABASE_URL in .env at that name.
